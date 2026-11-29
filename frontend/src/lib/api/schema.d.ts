@@ -398,20 +398,39 @@ export interface components {
         };
         /**
          * ExecutionRecord
-         * @description One call of a handler method, as the in-memory execution log holds it.
+         * @description One run of a handler method, as the in-memory execution log holds it.
          */
         ExecutionRecord: {
-            /** Attempt Number */
+            /**
+             * Attempt Number
+             * @description Which attempt to deliver the request this is. A delivered request is not sent again.
+             */
             attempt_number: number;
-            /** Completed At */
+            /**
+             * Completed At
+             * @description When the server learned how the run ended.
+             */
             completed_at: string | null;
             /** Duration Ms */
             duration_ms: number | null;
             /** Error */
             error: string | null;
+            /**
+             * Handler Ended At
+             * @description When the work ended by the handler's clock.
+             */
+            handler_ended_at: string | null;
             /** Handler Id */
             handler_id: string;
-            /** Job Id */
+            /**
+             * Handler Started At
+             * @description When the work began by the handler's clock, from its completion report. Null for a handler that answers with the result.
+             */
+            handler_started_at: string | null;
+            /**
+             * Job Id
+             * @description The schedule's id. Every run of one schedule carries the same one.
+             */
             job_id: string;
             /** Max Attempts */
             max_attempts: number;
@@ -419,26 +438,45 @@ export interface components {
             method_name: string;
             /** Params Summary */
             params_summary: string | null;
+            /**
+             * Reported Late
+             * @description The completion report arrived after the server had stopped waiting for it.
+             */
+            reported_late: boolean;
             /** Result */
             result: unknown;
             /**
+             * Result Summary
+             * @description The result as one line, cut short.
+             */
+            result_summary: string | null;
+            /**
+             * Run Id
+             * @description The run's identity, sent with the request and returned in the handler's completion report. A scheduled run carries APScheduler's job id.
+             */
+            run_id: string | null;
+            /**
              * Started At
              * Format: date-time
+             * @description When the server dispatched the run.
              */
             started_at: string;
             /**
              * Status
+             * @description `retry` is a request that was not delivered and is being sent again. `abandoned` is a run the server stopped waiting for; its handler may still be working on it.
              * @enum {string}
              */
-            status: "running" | "success" | "error" | "retry";
+            status: "running" | "success" | "error" | "retry" | "abandoned";
         };
         /**
          * ExecutionStatsResponse
          * @description Counts over the records in memory.
          *
-         *     The last four fields are left out while the log is empty.
+         *     The last five fields are left out while the log is empty.
          */
         ExecutionStatsResponse: {
+            /** Abandoned Count */
+            abandoned_count?: number | null;
             /** Avg Duration Ms */
             avg_duration_ms: number;
             /** Buffer Size */
@@ -740,7 +778,7 @@ export interface operations {
                 /** @description Only this job's records. Ignored when handler_id is given. */
                 job_id?: string | null;
                 /** @description Only records in this state, among those the limit kept. */
-                status?: ("running" | "success" | "error" | "retry") | null;
+                status?: ("running" | "success" | "error" | "retry" | "abandoned") | null;
             };
             header?: never;
             path?: never;
