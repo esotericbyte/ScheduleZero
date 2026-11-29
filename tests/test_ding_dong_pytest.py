@@ -93,6 +93,7 @@ async def ding_dong_handler():
 
 # Tests
 
+@pytest.mark.slow
 async def test_ding_every_15_seconds(ding_dong_handler, reset_counters):
     """Test that ding executes every 15 seconds."""
     initial_ding = reset_counters["ding"]
@@ -107,6 +108,7 @@ async def test_ding_every_15_seconds(ding_dong_handler, reset_counters):
     assert dings >= 2, f"Expected at least 2 dings, got {dings}"
 
 
+@pytest.mark.slow
 async def test_dong_every_60_seconds(ding_dong_handler, reset_counters):
     """Test that dong executes every 60 seconds."""
     initial_dong = reset_counters["dong"]

@@ -11,6 +11,7 @@ from datetime import datetime
 import threading
 
 
+@pytest.mark.slow
 class TestLongRunning:
     """Tests that run for extended periods."""
     

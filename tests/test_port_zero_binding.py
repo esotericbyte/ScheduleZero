@@ -99,13 +99,9 @@ def test_multiple_handlers_no_conflicts():
         print(f"  - OS assigned unique ports: {', '.join(sorted(ports))}")
         print(f"  - No race conditions, no retries needed")
         
-        return True
-        
     except Exception as e:
         print(f"\n❌ Test FAILED: {e}")
-        import traceback
-        traceback.print_exc()
-        return False
+        raise
         
     finally:
         # Cleanup
@@ -117,5 +113,4 @@ def test_multiple_handlers_no_conflicts():
         print("✓ Cleanup complete")
 
 if __name__ == "__main__":
-    success = test_multiple_handlers_no_conflicts()
-    sys.exit(0 if success else 1)
+    test_multiple_handlers_no_conflicts()

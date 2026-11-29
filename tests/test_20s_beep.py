@@ -1,9 +1,12 @@
 """Minimal test - 30 seconds to see one 20s interval execution."""
 import asyncio
 import sys
-import winsound
 from datetime import datetime
 from pathlib import Path
+
+import pytest
+
+winsound = pytest.importorskip("winsound", reason="winsound exists only on Windows")
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 

@@ -19,6 +19,8 @@ import tempfile
 from pathlib import Path
 from datetime import datetime
 
+import pytest
+
 from src.schedule_zero.logging_config import setup_logging, get_logger
 
 # Setup logging
@@ -30,6 +32,10 @@ def test_governor_signal_handling():
     
     print("🧪 Testing Governor Signal Handling & PID Management")
     print("=" * 60)
+    
+    # Outcomes the test marks as failed but carries on past, so that its
+    # later steps and its cleanup still run; they fail the test at the end.
+    failures = []
     
     # Test 1: Check PID file creation
     print("\n1️⃣ Testing PID file creation...")
@@ -59,7 +65,7 @@ def test_governor_signal_handling():
         print(f"   ✅ Governor PID file created: {governor_pid}")
     else:
         print(f"   ❌ Governor PID file missing")
-        return False
+        pytest.fail("Governor PID file missing")
     
     if server_pid_file.exists():
         with open(server_pid_file, 'r') as f:
@@ -67,6 +73,7 @@ def test_governor_signal_handling():
         print(f"   ✅ Server PID file created: {server_pid}")
     else:
         print(f"   ❌ Server PID file missing")
+        failures.append("Server PID file missing")
     
     # Test 2: Check processes are running
     print("\n2️⃣ Testing process health...")
@@ -89,7 +96,7 @@ def test_governor_signal_handling():
         print(f"   ✅ Governor process running (PID {governor_pid})")
     else:
         print(f"   ❌ Governor process not running")
-        return False
+        pytest.fail("Governor process not running")
     
     if server_pid_file.exists() and is_process_running(server_pid):
         print(f"   ✅ Server process running (PID {server_pid})")
@@ -118,7 +125,7 @@ def test_governor_signal_handling():
             time.sleep(0.5)
         else:
             print(f"   ❌ Governor did not shut down within timeout")
-            return False
+            pytest.fail("Governor did not shut down within timeout")
             
         # Check PID files are cleaned up
         time.sleep(1)
@@ -126,6 +133,7 @@ def test_governor_signal_handling():
             print(f"   ✅ Governor PID file cleaned up")
         else:
             print(f"   ❌ Governor PID file still exists")
+            failures.append("Governor PID file still exists after shutdown")
         
         if not server_pid_file.exists():
             print(f"   ✅ Server PID file cleaned up")
@@ -134,7 +142,7 @@ def test_governor_signal_handling():
             
     except Exception as e:
         print(f"   ❌ Error during shutdown test: {e}")
-        return False
+        raise
     
     # Test 4: Test orphaned process cleanup
     print("\n4️⃣ Testing orphaned process cleanup...")
@@ -160,6 +168,7 @@ def test_governor_signal_handling():
         print(f"   ✅ Fake orphan PID file cleaned up")
     else:
         print(f"   ❌ Fake orphan PID file still exists")
+        failures.append("Fake orphan PID file still exists")
     
     if not dead_process_pid_file.exists():
         print(f"   ✅ Dead process PID file cleaned up")
@@ -187,7 +196,7 @@ def test_governor_signal_handling():
     
     print("\n" + "=" * 60)
     print("🎉 Signal handling tests completed!")
-    return True
+    assert not failures, "; ".join(failures)
 
 def test_exit_codes():
     """Test governor exit codes."""
@@ -202,6 +211,10 @@ def test_exit_codes():
     ], capture_output=True)
     
     print(f"   Exit code for status command: {result.returncode}")
+    assert result.returncode == 0, (
+        f"status command exited {result.returncode}, expected 0: "
+        f"{result.stderr.decode(errors='replace').strip()}"
+    )
     
     # Test invalid command
     print("\n2️⃣ Testing error exit code...")
@@ -210,8 +223,7 @@ def test_exit_codes():
     ], capture_output=True)
     
     print(f"   Exit code for invalid command: {result.returncode}")
-    
-    return True
+    assert result.returncode != 0, "invalid command exited 0, expected an error exit code"
 
 if __name__ == "__main__":
     print("🚀 Governor Signal Handling Test Suite")
@@ -220,11 +232,12 @@ if __name__ == "__main__":
     try:
         success = True
         
-        if not test_governor_signal_handling():
-            success = False
-            
-        if not test_exit_codes():
-            success = False
+        for test in (test_governor_signal_handling, test_exit_codes):
+            try:
+                test()
+            except (AssertionError, pytest.fail.Exception) as e:
+                print(f"\n❌ {test.__name__}: {e}")
+                success = False
         
         if success:
             print("\n🎉 All tests passed!")

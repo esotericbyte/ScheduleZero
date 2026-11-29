@@ -41,15 +41,13 @@ def test_socket_recovery():
         logger.info(f"Final ping result: {result}")
         
         logger.info("✅ Socket recovery test PASSED")
-        return True
         
     except Exception as e:
         logger.error(f"❌ Socket recovery test FAILED: {e}", exc_info=True)
-        return False
+        raise
     finally:
         logger.info("Cleaning up...")
         client.terminate()
 
 if __name__ == "__main__":
-    success = test_socket_recovery()
-    sys.exit(0 if success else 1)
+    test_socket_recovery()

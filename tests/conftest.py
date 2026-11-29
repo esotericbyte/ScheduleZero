@@ -10,6 +10,7 @@ import requests
 import psutil
 import sqlite3
 import socket
+import sys
 from pathlib import Path
 
 
@@ -105,7 +106,7 @@ def server_process():
     # Capture output to log file
     with open(server_log_file, "w") as log_file:
         proc = subprocess.Popen(
-            ["poetry", "run", "python", "-m", "schedule_zero.server"],
+            [sys.executable, "-m", "schedule_zero.server"],
             stdout=log_file,
             stderr=subprocess.STDOUT,
             text=True,
@@ -193,7 +194,7 @@ def handler_process(server_process):
     # Capture output to log file
     with open(handler_log_file, "w") as log_file:
         proc = subprocess.Popen(
-            ["poetry", "run", "python", "tests/test_handler.py"],
+            [sys.executable, "tests/test_handler.py"],
             stdout=log_file,
             stderr=subprocess.STDOUT,
             text=True,

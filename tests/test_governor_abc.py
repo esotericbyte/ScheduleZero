@@ -27,13 +27,18 @@ def test_process_governor_abc():
     print(f"   Deployment: {governor.deployment}")
     print(f"   Is running: {governor.is_running}")
     
+    # Outcomes the test marks as failed but carries on past, so that the
+    # governor is still stopped; they fail the test at the end.
+    failures = []
+    
     # Start governor (will start server)
     print("\n2. Starting governor...")
-    if governor.start():
+    started = governor.start()
+    if started:
         print("   ✅ Governor started successfully")
     else:
         print("   ❌ Failed to start governor")
-        return False
+    assert started, "Failed to start governor"
     
     # Wait for server to stabilize
     print("\n3. Waiting for server to stabilize (5 seconds)...")
@@ -56,6 +61,8 @@ def test_process_governor_abc():
     for service, is_healthy in health.items():
         status_icon = "✅" if is_healthy else "❌"
         print(f"   {status_icon} {service}: {'healthy' if is_healthy else 'unhealthy'}")
+        if not is_healthy:
+            failures.append(f"{service} is unhealthy")
     
     # Get metrics
     print("\n6. Getting metrics...")
@@ -77,6 +84,7 @@ def test_process_governor_abc():
         print("   ✅ Governor stopped successfully")
     else:
         print("   ❌ Failed to stop governor cleanly")
+        failures.append("Failed to stop governor cleanly")
     
     # Final status check
     print("\n9. Final status check...")
@@ -94,13 +102,12 @@ def test_process_governor_abc():
     print("Test completed!")
     print("=" * 70)
     
-    return True
+    assert not failures, "; ".join(failures)
 
 
 if __name__ == "__main__":
     try:
-        success = test_process_governor_abc()
-        sys.exit(0 if success else 1)
+        test_process_governor_abc()
     except KeyboardInterrupt:
         print("\n\nTest interrupted by user")
         sys.exit(1)

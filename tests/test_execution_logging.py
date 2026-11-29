@@ -51,10 +51,10 @@ def start_server():
     print(f"Database: {TEST_DB_PATH}")
     print(f"ZMQ: tcp://{TEST_SERVER_HOST}:{TEST_ZMQ_PORT}")
     
-    # Use poetry run to ensure we're in the right environment
-    # Start server process
+    # Start the server with the interpreter running the tests, so it is in
+    # the same environment
     process = subprocess.Popen(
-        ["poetry", "run", "python", "-m", "schedule_zero.tornado_app_server"],
+        [sys.executable, "-m", "schedule_zero.tornado_app_server"],
         env=os.environ.copy(),
         # Detach from parent on Windows
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
@@ -239,14 +239,10 @@ def test_execution_logging_api():
         print("   2. Schedule jobs via /api/schedule")
         print("   3. Watch execution data accumulate")
         print("   4. Query /api/executions to see the logs")
-        
-        return True
     
     except Exception as e:
         print(f"\n❌ Test failed: {e}")
-        import traceback
-        traceback.print_exc()
-        return False
+        raise
     
     finally:
         # Clean up
@@ -258,5 +254,4 @@ def test_execution_logging_api():
         cleanup_test_env()
 
 if __name__ == "__main__":
-    success = test_execution_logging_api()
-    sys.exit(0 if success else 1)
+    test_execution_logging_api()
