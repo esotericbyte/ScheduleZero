@@ -22,7 +22,7 @@ class TestBasics:
     
     def test_server_is_running(self):
         """Verify server responds to health check."""
-        response = requests.get(f"{self.api}/")
+        response = requests.get(f"{self.api}/api/health")
         assert response.status_code == 200
     
     def test_handler_is_registered(self):

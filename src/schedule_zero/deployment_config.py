@@ -83,9 +83,9 @@ DEPLOYMENTS = {
     
     "production": DeploymentConfig(
         name="production",
-        tornado_host="0.0.0.0",  # Listen on all interfaces
+        tornado_host="127.0.0.1",
         tornado_port=8888,
-        zmq_host="0.0.0.0",
+        zmq_host="127.0.0.1",
         zmq_port=4242,
         database_path="deployments/production/schedulezero_jobs.db",
         log_file="deployments/production/logs/server.log",

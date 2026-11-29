@@ -654,7 +654,7 @@ def main():
     # Server process
     gov.add_process(
         "server",
-        ["poetry", "run", "python", "-m", "schedule_zero.tornado_app_server"],
+        ["poetry", "run", "python", "-m", "schedule_zero.server"],
         log_base / "server" / "server.log"
     )
     

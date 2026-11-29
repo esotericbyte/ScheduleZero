@@ -54,7 +54,7 @@ def start_server():
     # Start the server with the interpreter running the tests, so it is in
     # the same environment
     process = subprocess.Popen(
-        [sys.executable, "-m", "schedule_zero.tornado_app_server"],
+        [sys.executable, "-m", "schedule_zero.server"],
         env=os.environ.copy(),
         # Detach from parent on Windows
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0

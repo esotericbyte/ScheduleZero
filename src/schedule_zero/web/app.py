@@ -1,4 +1,4 @@
-"""The FastAPI application: the JSON API, beside the Tornado server.
+"""The FastAPI application: the JSON API that ``schedule_zero.server`` serves.
 
 Nothing here starts a scheduler, opens a port or reads a file. ``create_app``
 is handed the objects the server process already owns and answers with an

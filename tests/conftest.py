@@ -125,7 +125,7 @@ def server_process():
         time.sleep(1)
         
         try:
-            response = requests.get("http://127.0.0.1:8888/", timeout=2)
+            response = requests.get("http://127.0.0.1:8888/api/health", timeout=2)
             if response.status_code == 200:
                 server_ready = True
                 break

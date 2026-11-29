@@ -46,7 +46,7 @@
 ## Project Structure
 - Python project using Poetry for dependency management
 - ZeroMQ for handler communication
-- Tornado for web server
+- FastAPI served by uvicorn for web server
 - APScheduler 4.x for job scheduling
 - Structured logging with custom logger
 - Multi-deployment support (default, production, clock, test)

@@ -41,7 +41,7 @@ class TestLongRunning:
                 print(f"[Print #{print_count}] {now.strftime('%Y-%m-%d %H:%M:%S')}")
                 
                 # Check server is still alive
-                response = requests.get(f"{self.api}/")
+                response = requests.get(f"{self.api}/api/health")
                 if response.status_code != 200:
                     error = f"Server died at {now}"
                     print(f"ERROR: {error}")

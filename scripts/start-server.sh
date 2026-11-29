@@ -36,7 +36,7 @@ echo "➜ Starting ScheduleZero Server (Deployment: $DEPLOYMENT)"
 
 # Start server in background
 cd "$ROOT_DIR"
-nohup poetry run python -m schedule_zero.tornado_app_server > "deployments/$DEPLOYMENT/server.log" 2>&1 &
+nohup poetry run python -m schedule_zero.server > "deployments/$DEPLOYMENT/server.log" 2>&1 &
 SERVER_PID=$!
 
 # Save PID
