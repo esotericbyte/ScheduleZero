@@ -1,0 +1,48 @@
+[project]
+name = "schedule-zero-testbed"
+version = "0.1.0"
+description = "Upstream test bed: APScheduler 4.x behaviour checks and the ding-dong clock handler, kept separate from the scheduler package."
+authors = [
+    {name = "esotericbyte",email = "esotericbyte@users.noreply.github.com"}
+]
+readme = "README.md"
+requires-python = ">=3.14,<4.0"
+dependencies = [
+    "apscheduler (>=4.0.0a6)",
+    "typer (>=0.29.3,<0.30.0)"
+]
+
+[project.scripts]
+sz-testbed = "schedule_zero_testbed.cli:app"
+
+[tool.poetry]
+packages = [{include = "schedule_zero_testbed", from = "src"}]
+
+[tool.poetry.dependencies]
+apscheduler = {allow-prereleases = true}
+
+[tool.poetry.group.schedulezero.dependencies]
+schedule-zero = {path = "..", develop = true}
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "pytest (>=9.2.0,<10.0.0)",
+    "anyio (>=4.16.0,<5.0.0)"
+]
+schedulezero = [
+    "schedule-zero",
+    "sqlalchemy[asyncio] (>=2.1.9,<3.0.0)"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib --strict-markers"
+markers = [
+    "upstream: pure APScheduler behaviour; the file imports nothing from ScheduleZero or the test bed",
+    "testbed: the test bed's own pieces, alone or driving APScheduler; no ScheduleZero code",
+    "schedulezero: ScheduleZero code running on APScheduler",
+]
