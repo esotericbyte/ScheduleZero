@@ -35,4 +35,4 @@ The same four steps were applied to every file, and nothing else: no equalisatio
 3. Level. Gain applied so the peak sits at -1 dBFS; the previews peaked at full scale.
 4. Encode. Ogg Vorbis, 44.1 kHz, mono, libsndfile 1.2.2 at Vorbis quality 0.7 (about 120 kbit/s), through python-soundfile 0.14.0.
 
-The strike interval the handler uses, 1.9 s, was measured on the source of `hour_bong.ogg`: the last four gaps between its six strikes are 1.87 s to 1.91 s.
+On the source of `hour_bong.ogg` the clock strikes about 1.9 s apart: the last four gaps between its six strikes are 1.87 s to 1.91 s. The handler does not use that interval. It plays the strike recording through to its end, 8.5 s, before it starts the next strike.

@@ -76,7 +76,7 @@ class StandInRegistrationServer:
 @pytest.fixture
 def served() -> Iterator[tuple[DingDongZMQHandler, SilentPlayer, StandInRegistrationServer, ZMQClient]]:
     player = SilentPlayer()
-    chimes = DingDongHandler(player, sleep=lambda _seconds: None)
+    chimes = DingDongHandler(player)
     with StandInRegistrationServer() as server:
         handler = DingDongZMQHandler(
             chimes,

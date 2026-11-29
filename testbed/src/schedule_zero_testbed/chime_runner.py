@@ -5,8 +5,9 @@ Everything here goes through APScheduler's public API:
 1. ``configure_task`` gives each handler method an explicit task id and puts it
    on the ``threadpool`` job executor.  On APScheduler 4.0.0a6 an
    ``AsyncScheduler`` runs a synchronous task function on the event loop thread
-   unless told otherwise, and striking 24 bongs blocks for most of a minute
-   (``tests/upstream/test_job_executors.py`` pins that behaviour down).
+   unless told otherwise, and striking 24 bongs one after another blocks for
+   204 s (``tests/upstream/test_job_executors.py`` pins that behaviour down).
+   On a worker thread the strike holds up no other job.
 2. ``add_schedule`` with a ``DateTrigger`` schedules each event once, at the
    real instant the compressed clock gives it.
 3. ``subscribe`` to ``JobReleased`` collects, per event, the scheduled start,

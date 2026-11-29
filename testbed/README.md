@@ -29,7 +29,7 @@ poetry install
 poetry run pytest
 ```
 
-`poetry run pytest` starts nothing outside its own process: no ScheduleZero server, no handler process, no audio. The whole suite takes about 35 seconds.
+`poetry run pytest` starts nothing outside its own process: no ScheduleZero server, no handler process, no audio. The whole suite takes about 40 seconds.
 
 To run only one tier:
 
@@ -85,13 +85,27 @@ The async tests use anyio's pytest plugin with `pytestmark = pytest.mark.anyio`,
 3. `get_chime_log` returns one line per chime since the last clear.
 4. `clear_log` empties the log.
 
-The handler no longer subclasses the ZeroMQ base class and needs no server. Its player, its pause between strikes and its wall clock are passed in, which is what lets a test drive it without audio and without waiting.
+The handler no longer subclasses the ZeroMQ base class and needs no server. Its player, its pause after each sound and its wall clock are passed in, which is what lets a test drive it without audio and without waiting.
 
 It can be scheduled three ways. `chime_runner.run_chime_plan` schedules it directly on an `AsyncScheduler`, one `DateTrigger` per event. `ding_dong_zmq.DingDongZMQHandler` wraps it as a ScheduleZero remote handler, the shape the old file had. And since each method is a plain callable taking a dict, it can be registered wherever ScheduleZero accepts one.
 
-### 5.1 The compressed clock
+### 5.1 One sound at a time
 
-APScheduler 4 has no clock to inject; its triggers read the real time. The test bed does not fake time. `CompressedClock` maps each simulated instant to a real one at a fixed speed-up, and APScheduler is given real run times. Two simulated days of chimes, 192 events, play in a four-second window, and APScheduler does real scheduling work for every one of them.
+Every sound plays to its end before the next begins. An hour of N strikes is the strike recording played N times, one after another; no strike rings into the next. The strike recording is 8.5 s long, so three o'clock takes 25.5 s and midnight's 24 strikes take 204 s, plus whatever the player needs to start each one.
+
+The handler does not time this with a fixed interval. `Player.play` returns a `concurrent.futures.Future` that completes when that sound has finished, and the handler waits on it before it starts the next sound. A command-line player exits when playback ends, so `CommandPlayer` waits on the process and completes the future when it exits; `SilentPlayer` completes at once. The future can also be given a callback with `add_done_callback`, or awaited from a coroutine through `asyncio.wrap_future`.
+
+`pause_after` adds a silence after every sound. It is zero by default; the command line sets it with `--pause`, in seconds.
+
+Two chimes never mix either. If a quarter chime is called while an hour is still striking, it waits and rings after the last strike. In real time this does not arise, since the longest hour ends over 11 minutes before the next quarter is due.
+
+Because a strike now lasts minutes, it must not run on the scheduler's event loop. `chime_runner` puts the handler's methods on APScheduler's `threadpool` job executor, and `tests/chimes/test_ding_dong_on_compressed_clock.py` checks that a job due in the middle of a long strike still starts on time.
+
+### 5.2 The compressed clock
+
+APScheduler 4 has no clock to inject; its triggers read the real time. The test bed does not fake time. `CompressedClock` maps each simulated instant to a real one at a fixed speed-up, and APScheduler is given real run times. Two simulated days of chimes, 192 events, play in a four-second window, and APScheduler does real scheduling work for every one of them. The player is silent there, and a silent sound completes at once, so nothing waits.
+
+With `--audio` a compressed plan is still played one sound at a time, at full length, so it goes on ringing long after its window: a simulated day is 300 strikes and 72 quarter chimes, about an hour of sound.
 
 ## 6 The command line
 
@@ -100,7 +114,8 @@ poetry run sz-testbed plan                      # the two-day plan, 192 events
 poetry run sz-testbed sounds                    # each sound file with its source and licence
 poetry run sz-testbed chime --hours 24 --window 3   # a simulated day in three seconds, silent
 poetry run sz-testbed chime --hours 48 --audio  # a real clock for two days, on APScheduler alone
-poetry run sz-testbed strike 3                  # strike three now, aloud
+poetry run sz-testbed strike 3                  # strike three now, aloud: three strikes, 25.5 s
+poetry run sz-testbed strike 3 --pause 0.5      # the same with half a second of silence after each
 poetry run sz-testbed quarter 2                 # chime the half hour now, aloud
 poetry run sz-testbed serve                     # ZeroMQ handler for a running ScheduleZero server
 ```

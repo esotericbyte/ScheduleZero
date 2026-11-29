@@ -25,10 +25,6 @@ QUARTER_CHIMES = {
     3: SOUND_DIR / "quarter_3.ogg",
 }
 
-# Seconds between hour strikes, measured on the source recording of this clock
-# striking six: the last four gaps between strikes are 1.87 s to 1.91 s.
-STRIKE_INTERVAL_S = 1.9
-
 
 @dataclass(frozen=True)
 class OggInfo:

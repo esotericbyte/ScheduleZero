@@ -1,16 +1,23 @@
 """Sound players for the clock.
 
-A player starts a sound and returns at once, so overlapping strikes ring into
-each other the way a real clock's do; ``wait`` blocks until everything started
-has finished.  ``SilentPlayer`` plays nothing and records what it was asked to
-play, which is what the tests use.  ``CommandPlayer`` hands the file to a
-command-line audio player found on the machine.
+``play`` starts a sound and returns a ``concurrent.futures.Future`` that
+completes when that sound has finished playing.  The future is the
+play-completed signal: block on it with ``result()``, hook it with
+``add_done_callback``, or await it from a coroutine through
+``asyncio.wrap_future``.  The handler waits on it before starting the next
+sound, so sounds never overlap.
+
+``SilentPlayer`` plays nothing, records what it was asked to play and completes
+at once, which is what the tests use.  ``CommandPlayer`` hands the file to a
+command-line audio player found on the machine; such a player exits when
+playback ends, and that exit is what completes the future.
 """
 from __future__ import annotations
 
 import shutil
 import subprocess
 import threading
+from concurrent.futures import Future
 from pathlib import Path
 from typing import Protocol
 
@@ -30,11 +37,12 @@ PLAYER_COMMANDS: tuple[tuple[str, ...], ...] = (
 class Player(Protocol):
     audible: bool
 
-    def play(self, sound: Path) -> None:
-        """Start playing ``sound`` and return immediately."""
+    def play(self, sound: Path) -> Future[int]:
+        """Start playing ``sound`` and return its completion.
 
-    def wait(self) -> None:
-        """Block until every sound started so far has finished."""
+        The future completes when the sound has finished playing.  Its result
+        is the player's exit status: 0 when the sound played through.
+        """
 
 
 class SilentPlayer:
@@ -45,11 +53,11 @@ class SilentPlayer:
     def __init__(self) -> None:
         self.played: list[Path] = []
 
-    def play(self, sound: Path) -> None:
+    def play(self, sound: Path) -> Future[int]:
         self.played.append(sound)
-
-    def wait(self) -> None:
-        return None
+        finished: Future[int] = Future()
+        finished.set_result(0)
+        return finished
 
 
 class CommandPlayer:
@@ -59,8 +67,6 @@ class CommandPlayer:
 
     def __init__(self, command: tuple[str, ...]) -> None:
         self.command = command
-        self._running: list[subprocess.Popen[bytes]] = []
-        self._lock = threading.Lock()
 
     @classmethod
     def detect(cls) -> CommandPlayer | None:
@@ -70,22 +76,22 @@ class CommandPlayer:
                 return cls(command)
         return None
 
-    def play(self, sound: Path) -> None:
+    def play(self, sound: Path) -> Future[int]:
         process = subprocess.Popen(
             [*self.command, str(sound)],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        with self._lock:
-            self._running = [running for running in self._running if running.poll() is None]
-            self._running.append(process)
-
-    def wait(self) -> None:
-        with self._lock:
-            running, self._running = self._running, []
-        for process in running:
-            process.wait()
+        finished: Future[int] = Future()
+        # The command exits when playback ends; waiting on it is the only
+        # completion signal a command-line player gives.
+        threading.Thread(
+            target=lambda: finished.set_result(process.wait()),
+            name=f"playing-{sound.name}",
+            daemon=True,
+        ).start()
+        return finished
 
 
 def default_player() -> Player:

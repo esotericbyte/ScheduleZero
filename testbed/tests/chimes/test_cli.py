@@ -39,6 +39,15 @@ def test_strike_and_quarter_run_silently() -> None:
     assert "'minute': 30" in quarter.output
 
 
+def test_strike_takes_a_pause_after_each_sound() -> None:
+    strike = runner.invoke(app, ["strike", "2", "--silent", "--pause", "0.01"])
+    assert strike.exit_code == 0, strike.output
+    assert "'bong_count': 2" in strike.output
+
+    negative = runner.invoke(app, ["strike", "2", "--silent", "--pause", "-1"])
+    assert negative.exit_code != 0
+
+
 def test_chime_runs_a_compressed_plan_and_reports(tmp_path: Path) -> None:
     log = tmp_path / "chime_log.txt"
     result = runner.invoke(
