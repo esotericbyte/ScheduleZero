@@ -136,7 +136,7 @@ poetry run python start_all.py
 ```mermaid
 graph TB
     subgraph "ScheduleZero Server"
-        A[Tornado Web Server<br/>REST API + Portal]
+        A[FastAPI Web Server<br/>REST API]
         B[APScheduler 4.x<br/>Job Orchestration]
         C[ZMQ Client<br/>Handler Communication]
     end
@@ -163,7 +163,7 @@ graph TB
 
 **Key Components:**
 
-- **Tornado Web Server**: REST API and web portal for managing schedules
+- **FastAPI Web Server**: REST API for managing schedules
 - **APScheduler 4.x**: Async job scheduling with persistent storage
 - **ZMQ Client**: Communicates with handlers via request-reply pattern
 - **Handlers**: Independent processes that execute scheduled jobs

@@ -61,10 +61,9 @@
 
 **Why ScheduleZero?**
 - 🪶 **Lightweight**: No message broker (no RabbitMQ/Redis) - just ZeroMQ
-- 🚀 **Fast**: Modern async Python (asyncio, Tornado, APScheduler 4.x)
+- 🚀 **Fast**: Modern async Python (asyncio, FastAPI, APScheduler 4.x)
 - 🔄 **Distributed**: Separate process handlers with observability
 - 💾 **Flexible Storage**: SQLite (default) or PostgreSQL/MySQL
-- 🎨 **Modern UI**: HTMX + Vuetify islands architecture
 - 🛡️ **Resilient**: Automatic retries with exponential backoff
 ---
 
@@ -81,12 +80,10 @@
 - **📡 ZMQ Communication**: Lightweight handler communication (see [networking options](docs/SECURITY_AND_NETWORKING.md#zmq-network-architecture--nat-traversal))
 - **🔄 Auto-Discovery**: Handlers self-register with central server
 - ** REST API**: Full HTTP API for programmatic control
-- **🎨 Modern Web UI**: Microsite architecture with HTMX + Vuetify ([see architecture](docs/FRONTEND_ARCHITECTURE.md))
-- **📖 Integrated Docs**: MkDocs Material embedded in UI
 - **📈 Execution Logging**: Complete job history with metrics
 - **🔧 Multi-Deployment**: Separate configs for dev/test/production
 
-> � **Detailed documentation**: See [/docs](docs/) directory and web UI at `/docs`
+> � **Detailed documentation**: See [/docs](docs/) directory; a running server documents its API at `/docs`
 ---
 
 <!-- 
@@ -133,16 +130,16 @@ version: "1.0.0"
 
 **Option 1: Quick Start (All-in-One)**
 ```bash
-poetry run python -m schedule_zero.tornado_app_server
+poetry run python -m schedule_zero.server
 # Server starts on http://127.0.0.1:8888
-# Web UI available at http://localhost:8888/dash
+# API documentation at http://127.0.0.1:8888/docs
 ```
 
 **Option 2: Distributed Setup**
 
 **Terminal 1 - Start the Server:**
 ```bash
-poetry run python -m schedule_zero.tornado_app_server
+poetry run python -m schedule_zero.server
 # Server starts on http://127.0.0.1:8888
 # ZMQ registration server on tcp://127.0.0.1:4242
 ```
@@ -159,11 +156,10 @@ poetry run python test_schedule.py
 # Runs end-to-end tests
 ```
 
-### Access the Web Interface
+### Access the API
 
-Open your browser to:
-- **Dashboard**: http://localhost:8888/dash
-- **Documentation**: http://localhost:8888/docs
+There is no web interface at present. Open your browser to:
+- **API Documentation**: http://localhost:8888/docs
 - **API Health**: http://localhost:8888/api/health
 
 ---
@@ -175,7 +171,7 @@ Open your browser to:
 ```
 ┌──────────────────────────────────────┐
 │  ScheduleZero Server (:8888)         │
-│  • Tornado (Web + API)               │
+│  • FastAPI on uvicorn (API)          │
 │  • APScheduler 4.x (Jobs)            │
 │  • ZMQ Server (:4242)                │
 │  • SQLite/PostgreSQL (Storage)       │
@@ -192,15 +188,13 @@ Open your browser to:
 ```
 
 **Tech Stack:**
-- **Backend**: Tornado (async web), APScheduler 4.x (scheduling), ZeroMQ (RPC)
-- **Frontend**: HTMX 2.0 (interactions), Vuetify 3 (data grids), Vanilla JS (simple components)
+- **Backend**: FastAPI on uvicorn (HTTP API), APScheduler 4.x (scheduling), ZeroMQ (RPC)
+- **Frontend**: none at present
 - **Storage**: SQLite (default) or PostgreSQL/MySQL
-- **Docs**: MkDocs Material (integrated at `/docs`)
+- **Docs**: MkDocs Material (`docs_site/`)
 
 > 📚 **Detailed Architecture**:
-> - [Frontend Architecture](docs/FRONTEND_ARCHITECTURE.md) - Microsite + HTMX + Islands pattern
 > - [Security & Networking](docs/SECURITY_AND_NETWORKING.md) - Auth, NAT traversal, ZMQ patterns
-> - [Component Specs](docs/COMPONENT_SPECS.md) - Web component specifications
 
 ---
 
@@ -208,16 +202,15 @@ Open your browser to:
 
 ### Quick Links
 - **[API Reference](#-api-reference)** - REST API endpoints (below)
-- **[Frontend Architecture](docs/FRONTEND_ARCHITECTURE.md)** - Microsite + HTMX + Islands
 - **[Security & Networking](docs/SECURITY_AND_NETWORKING.md)** - Authentication roadmap, NAT traversal, ZMQ patterns
 - **[Deployment Guide](DEPLOYMENT_GUIDE.md)** - Multi-deployment configurations
 - **[Testing Status](TESTING_STATUS.md)** - Current test coverage and known issues
-- **Web Docs**: Start server and visit http://localhost:8888/docs
+- **API Docs**: Start server and visit http://localhost:8888/docs
 
 ### Key Files
-- `src/schedule_zero/tornado_app_server.py` - Main server
+- `src/schedule_zero/server.py` - Main server
+- `src/schedule_zero/web/` - HTTP API
 - `src/schedule_zero/zmq_registration_server.py` - Handler registration
-- `src/schedule_zero/microsites/` - Web UI microsites
 - `docs_site/` - MkDocs documentation source
 
 ---
@@ -328,10 +321,10 @@ GET /api/health
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SCHEDULEZERO_TORNADO_ADDR` | `127.0.0.1` | Tornado bind address |
-| `SCHEDULEZERO_TORNADO_PORT` | `8888` | Tornado HTTP port |
-| `SCHEDULEZERO_ZRPC_HOST` | `127.0.0.1` | zerorpc server host |
-| `SCHEDULEZERO_ZRPC_PORT` | `4242` | zerorpc server port |
+| `SCHEDULEZERO_HOST` | `127.0.0.1` | HTTP bind address |
+| `SCHEDULEZERO_PORT` | `8888` | HTTP port |
+| `SCHEDULEZERO_ZMQ_HOST` | `127.0.0.1` | ZMQ registration server host |
+| `SCHEDULEZERO_ZMQ_PORT` | `4242` | ZMQ registration server port |
 | `SCHEDULEZERO_DATABASE_URL` | `sqlite:///schedulezero_jobs.db` | Database connection |
 | `SCHEDULEZERO_CONFIG_PATH` | `config.yaml` | Config file path |
 | `SCHEDULEZERO_REGISTRY_PATH` | `handler_registry.yaml` | Registry file path |
@@ -399,15 +392,13 @@ poetry run python test_schedule.py
 - Dynamic handler registration
 - REST API for job scheduling
 - Execution logging with metrics
-- Microsite architecture with HTMX
 - MkDocs integration with branding
 
 ### 🚧 In Progress
 - Dashboard with real APScheduler data
-- Vuetify islands for data grids
 
 ### 📋 Planned
-- **Web Interface**: Schedule/handler management microsites, real-time updates
+- **Web Interface**: Schedule/handler management, real-time updates
 - **DevOps**: Docker, CI/CD, PyPI package
 - **Monitoring**: Prometheus metrics, health checks
 - **Integrations**: Slack, Telegram, webhooks
@@ -438,13 +429,11 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🙏 Acknowledgments
 
 Built with these excellent libraries:
-- [Tornado](https://www.tornadoweb.org/) - Async web framework
+- [FastAPI](https://fastapi.tiangolo.com/) and [uvicorn](https://www.uvicorn.org/) - HTTP API and its server
 - [APScheduler](https://apscheduler.readthedocs.io/) - Advanced job scheduling (4.x pre-release)
 - [ZeroMQ](https://zeromq.org/) - High-performance messaging library
 - [pyzmq](https://pyzmq.readthedocs.io/) - Python bindings for ZeroMQ
 - [SQLAlchemy](https://www.sqlalchemy.org/) - Database toolkit
-- [HTMX](https://htmx.org/) - Declarative AJAX interactions
-- [Vuetify](https://vuetifyjs.com/) - Material Design component framework
 - [MkDocs Material](https://squidfunk.github.io/mkdocs-material/) - Documentation theme
 
 Special thanks to:

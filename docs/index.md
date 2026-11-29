@@ -57,16 +57,16 @@ ScheduleZero is evolving from a single application to a **platform/framework** f
 - **[Documentation Strategy](documentation-strategy.md)** - Three integration strategies
 
 ### 🧩 **Development**
-- **[Component Patterns](component-patterns.md)** - Building Web Components (vanilla, TypeScript, Vue)
-- **[Build Pipeline](build-pipeline.md)** - Vite build process and deployment
+- **[Component Patterns](../archive/docs/component-patterns.md)** - Building Web Components (vanilla, TypeScript, Vue) (superseded; archived)
+- **[Build Pipeline](../archive/docs/build-pipeline.md)** - Vite build process and deployment (superseded; archived)
 
 ### 📋 **Examples**
 - **[Handler Docs Example](handler-docs-example.md)** - How handler projects structure their docs
 
 ## Quick Links
 
-- [Component Reference](component-patterns.md)
-- [Build & Deploy](build-pipeline.md)
+- [Component Reference](../archive/docs/component-patterns.md)
+- [Build & Deploy](../archive/docs/build-pipeline.md)
 - [Platform Vision](platform-vision.md)
 
 ## Component Types

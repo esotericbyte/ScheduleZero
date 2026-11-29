@@ -42,7 +42,7 @@ Comprehensive pytest suite that tests:
 
 2. **Start the ScheduleZero server:**
    ```bash
-   poetry run python -m schedule_zero.tornado_app_server
+   poetry run python -m schedule_zero.server
    ```
 
 3. **Start the test handler (in a separate terminal):**
@@ -83,7 +83,7 @@ These files can be inspected after test runs to verify job execution.
 │  (pytest)       │                   │  Server          │
 └─────────────────┘                   └──────────────────┘
         │                                     │
-        │ Verifies files                     │ zerorpc
+        │ Verifies files                     │ ZeroMQ
         │ created                            │
         ↓                                    ↓
 ┌─────────────────┐                   ┌──────────────────┐

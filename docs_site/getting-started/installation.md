@@ -16,7 +16,7 @@ cd ScheduleZero
 poetry install
 
 # Start server
-poetry run python -m schedule_zero.tornado_app_server
+poetry run python -m schedule_zero.server
 ```
 
 ## Verify Installation

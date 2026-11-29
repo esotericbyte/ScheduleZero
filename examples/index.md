@@ -201,11 +201,11 @@ Edit values:
 
 ```bash
 # In ScheduleZero project directory
-poetry run python -m schedule_zero.tornado_app_server
+poetry run python -m schedule_zero.server
 
 # Or with specific deployment
 export SCHEDULEZERO_DEPLOYMENT=production
-poetry run python -m schedule_zero.tornado_app_server
+poetry run python -m schedule_zero.server
 ```
 
 ### 4. Start Your Bot

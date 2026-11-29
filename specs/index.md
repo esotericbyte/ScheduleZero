@@ -5,9 +5,9 @@ This directory contains detailed technical specifications and architecture docum
 ## Architecture
 
 - **[Architecture Overview](architecture-overview.md)** - High-level system architecture
-- **[Frontend Architecture](frontend-architecture.md)** - Microsite + HTMX + Islands pattern
-- **[Component Specs](component-specs.md)** - Web component specifications
-- **[Islands Architecture](islands-architecture.md)** - Vanilla JS + Vuetify islands pattern
+- **[Frontend Architecture](../archive/specs/frontend-architecture.md)** - Microsite + HTMX + Islands pattern (superseded; archived)
+- **[Component Specs](../archive/specs/component-specs.md)** - Web component specifications (superseded; archived)
+- **[Islands Architecture](../archive/specs/islands-architecture.md)** - Vanilla JS + Vuetify islands pattern (superseded; archived)
 - **[Distributed Architecture](distributed-architecture.md)** - Multi-node deployment with ZMQ replication
 - **[Conductor Zero Architecture](conductor-zero-architecture.md)** - Job orchestration system
 

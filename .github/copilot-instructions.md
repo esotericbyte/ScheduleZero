@@ -52,7 +52,5 @@
 - Multi-deployment support (default, production, clock, test)
 
 ## Frontend Architecture
-- **Architecture:** Islands of Interactivity (HTMX + Vanilla JS + Vuetify)
-- **Decision tree:** Simple interactions → HTMX; Real-time updates → Vanilla JS; Complex tables/forms → Vuetify
-- **Microsites:** `_container/` (shared chrome), `sz-dash/`, `sz-schedules/`, `sz-handlers/`, `mkdocs/`
-- **Full details:** See `docs/frontend-architecture.md` when working on frontend code
+- **None in the repository.** The server serves the JSON API only (`src/schedule_zero/web/`)
+- **Superseded:** the earlier server-rendered design; its specifications are in `archive/docs/` and `archive/specs/`
