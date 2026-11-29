@@ -145,8 +145,16 @@ class ErrorResponse(BaseModel):
 # --- Health and configuration -----------------------------------------------
 
 class HealthResponse(BaseModel):
-    status: Literal["ok"]
+    """What ``/api/health`` answers, with 200 when ``status`` is ``ok`` and 503 otherwise."""
+
+    status: Literal["ok", "unavailable"]
     service: str
+    scheduler: Literal["starting", "started", "stopping", "stopped"] = Field(
+        description="The scheduler's run state. Only `started` is healthy."
+    )
+    store: Literal["ok", "unreachable"] = Field(
+        description="Whether the scheduler's data store answered a query just now."
+    )
 
 
 # --- Handlers ---------------------------------------------------------------

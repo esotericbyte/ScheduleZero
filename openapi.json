@@ -555,20 +555,46 @@
         "type": "object"
       },
       "HealthResponse": {
+        "description": "What ``/api/health`` answers, with 200 when ``status`` is ``ok`` and 503 otherwise.",
         "properties": {
+          "scheduler": {
+            "description": "The scheduler's run state. Only `started` is healthy.",
+            "enum": [
+              "starting",
+              "started",
+              "stopping",
+              "stopped"
+            ],
+            "title": "Scheduler",
+            "type": "string"
+          },
           "service": {
             "title": "Service",
             "type": "string"
           },
           "status": {
-            "const": "ok",
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
             "title": "Status",
+            "type": "string"
+          },
+          "store": {
+            "description": "Whether the scheduler's data store answered a query just now.",
+            "enum": [
+              "ok",
+              "unreachable"
+            ],
+            "title": "Store",
             "type": "string"
           }
         },
         "required": [
           "status",
-          "service"
+          "service",
+          "scheduler",
+          "store"
         ],
         "title": "HealthResponse",
         "type": "object"
@@ -1166,7 +1192,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "Say that the HTTP server answers. It says nothing yet of the scheduler.",
+        "description": "Say whether jobs can run: the scheduler is started and its store answers.",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -1178,6 +1204,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "The scheduler is not started, or its data store does not answer."
           }
         },
         "summary": "Health",

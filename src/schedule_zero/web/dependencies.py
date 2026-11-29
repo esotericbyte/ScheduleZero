@@ -21,6 +21,9 @@ JOB_EXECUTOR_TASK_ID = "job_executor"
 # How long the handler list waits for one handler to answer a ping.
 HANDLER_PROBE_TIMEOUT_MS = 2000
 
+# How long the health check waits for the scheduler's data store to answer.
+STORE_CHECK_TIMEOUT_S = 5.0
+
 
 def get_scheduler(request: Request) -> AsyncScheduler:
     return request.app.state.scheduler

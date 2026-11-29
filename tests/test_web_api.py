@@ -18,7 +18,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from apscheduler import AsyncScheduler
+from apscheduler import AsyncScheduler, RunState
 from fastapi import FastAPI
 
 from schedule_zero import cli_governor
@@ -28,6 +28,7 @@ from schedule_zero.job_executor import JobExecutor
 from schedule_zero.web.app import create_app
 from schedule_zero.web.dependencies import JOB_EXECUTOR_TASK_ID, get_handler_probe
 from schedule_zero.web.openapi import render_openapi
+from schedule_zero.web.routers import health as health_router
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 COMMITTED_OPENAPI = REPO_ROOT / "openapi.json"
@@ -148,11 +149,78 @@ async def test_every_route_is_listed(tmp_path):
 
 # --- Health and configuration ---------------------------------------------------
 
+async def stopped(scheduler):
+    async with asyncio.timeout(10):
+        while scheduler.state is not RunState.stopped:
+            await asyncio.sleep(0.01)
+
+
 async def test_health(tmp_path):
     async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
         response = await api.client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "ScheduleZero"}
+    assert response.json() == {
+        "status": "ok",
+        "service": "ScheduleZero",
+        "scheduler": "started",
+        "store": "ok",
+    }
+
+
+async def test_health_is_503_before_the_scheduler_is_started(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "unavailable",
+        "service": "ScheduleZero",
+        "scheduler": "stopped",
+        "store": "ok",
+    }
+
+
+async def test_health_turns_503_with_the_scheduler_stopped(tmp_path):
+    async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
+        while_started = await api.client.get("/api/health")
+
+        await api.scheduler.stop()
+        await stopped(api.scheduler)
+        after_stop = await api.client.get("/api/health")
+
+    assert while_started.status_code == 200
+    assert after_stop.status_code == 503
+    assert after_stop.json() == {
+        "status": "unavailable",
+        "service": "ScheduleZero",
+        "scheduler": "stopped",
+        "store": "ok",
+    }
+
+
+async def _store_raises(self):
+    raise OSError("the store is gone")
+
+
+async def _store_hangs(self):
+    await asyncio.Event().wait()
+
+
+@pytest.mark.parametrize("get_tasks", [_store_raises, _store_hangs], ids=["raises", "hangs"])
+async def test_health_is_503_when_the_store_does_not_answer(tmp_path, monkeypatch, get_tasks):
+    monkeypatch.setattr(health_router, "STORE_CHECK_TIMEOUT_S", 0.05)
+    async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
+        monkeypatch.setattr(type(api.scheduler.data_store), "get_tasks", get_tasks)
+        response = await api.client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "unavailable",
+        "service": "ScheduleZero",
+        "scheduler": "started",
+        "store": "unreachable",
+    }
 
 
 async def test_config_is_served_as_given(tmp_path):
@@ -164,6 +232,7 @@ async def test_config_is_served_as_given(tmp_path):
 
 async def test_no_cors_header_is_sent(tmp_path):
     async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
         response = await api.client.get(
             "/api/health", headers={"Origin": "http://elsewhere.test"}
         )
