@@ -1,0 +1,11 @@
+/*
+  The colour theme, and nothing else. `app.css` imports this file, and
+  `app.html` names the theme in `data-theme` on <html>: those are the two
+  places a change of theme touches.
+
+  A stock Skeleton 5 preset, light and dark in one. Skeleton pairs every
+  colour with `light-dark()`, which follows the `dark` variant that
+  `app-shell/shell.css` declares: the system's preference unless `data-mode`
+  on <html> forces a mode, which the top bar's control sets.
+*/
+@import '@skeletonlabs/skeleton/themes/cerberus';

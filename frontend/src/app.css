@@ -1,0 +1,19 @@
+/*
+  The shared app shell's stylesheet: Tailwind, Skeleton 5 and every Skeleton
+  component's styles, the table scroll container and the dark variant. An
+  app imports it in place of its own imports of Tailwind and Skeleton. It
+  carries no theme, so the theme follows.
+*/
+@import 'app-shell/shell.css';
+@import './theme.css';
+
+/*
+  The shell's top bar offers a sign-in link to a page with no identity, and
+  the link leads to the hosting platform's login. ScheduleZero is served on
+  loopback with no platform and no sign-in, so the link would lead nowhere.
+  It comes back with the platform: a hosted build passes the shell a context
+  and removes this rule.
+*/
+.app-shell__sign-in {
+	display: none;
+}

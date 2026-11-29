@@ -1,0 +1,8 @@
+node_modules/
+/build/
+/.svelte-kit/
+/.test-build/
+
+# The repository's .gitignore ignores every `lib/` for Python's sake.
+# SvelteKit's source library is `src/lib/`.
+!/src/lib/
