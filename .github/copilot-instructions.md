@@ -52,5 +52,5 @@
 - Multi-deployment support (default, production, clock, test)
 
 ## Frontend Architecture
-- **None in the repository.** The server serves the JSON API only (`src/schedule_zero/web/`)
+- **SvelteKit static single-page app in `frontend/`** (TypeScript, Svelte 5, Skeleton 5, TanStack Table, Lucide icons); the server serves its build at `/` beside the JSON API (`src/schedule_zero/web/`)
 - **Superseded:** the earlier server-rendered design; its specifications are in `archive/docs/` and `archive/specs/`

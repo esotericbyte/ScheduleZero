@@ -156,11 +156,22 @@ uv run python test_schedule.py
 # Runs end-to-end tests
 ```
 
-### Access the API
+### Access the Web Interface and the API
 
-There is no web interface at present. Open your browser to:
+The web interface is built once, from `frontend/` (Node.js 22 and npm):
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+The server serves the build from `frontend/build` (set `SCHEDULEZERO_FRONTEND_DIR` to serve another directory). Without a build it serves the API alone. Open your browser to:
+- **Web Interface**: http://localhost:8888/ (the Schedules page, read-only)
 - **API Documentation**: http://localhost:8888/docs
 - **API Health**: http://localhost:8888/api/health
+
+See [frontend/README.md](frontend/README.md) for the interface's own commands.
 
 ---
 
@@ -189,7 +200,7 @@ There is no web interface at present. Open your browser to:
 
 **Tech Stack:**
 - **Backend**: FastAPI on uvicorn (HTTP API), APScheduler 4.x (scheduling), ZeroMQ (RPC)
-- **Frontend**: none at present
+- **Frontend**: SvelteKit single-page app in `frontend/` (TypeScript, Svelte 5, Skeleton 5, TanStack Table), served by the same process
 - **Storage**: SQLite (default) or PostgreSQL/MySQL
 - **Docs**: MkDocs Material (`docs_site/`)
 
