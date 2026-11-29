@@ -184,7 +184,7 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
 
     # Both ports are taken before the scheduler is started, so that a second
     # instance on the same ports stops before it runs anyone's schedules.
-    http_socket = _bind_http(deployment.tornado_host, deployment.tornado_port)
+    http_socket = _bind_http(deployment.http_host, deployment.http_port)
     try:
         await _start_registration_server(registration_server)
 
@@ -203,8 +203,8 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
             server = _Server(
                 uvicorn.Config(
                     app,
-                    host=deployment.tornado_host,
-                    port=deployment.tornado_port,
+                    host=deployment.http_host,
+                    port=deployment.http_port,
                     # Log through the handlers setup_logging installed.
                     log_config=None,
                 )
@@ -212,8 +212,8 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
             logger.info(
                 "HTTP server ready",
                 method="serve",
-                address=deployment.tornado_host,
-                port=deployment.tornado_port,
+                address=deployment.http_host,
+                port=deployment.http_port,
             )
             await _serve_http(server, http_socket, stop)
         logger.info("APScheduler stopped", method="serve")

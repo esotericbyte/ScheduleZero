@@ -31,8 +31,8 @@ class DeploymentConfig:
     name: str
     
     # Web server
-    tornado_host: str
-    tornado_port: int
+    http_host: str
+    http_port: int
     
     # ZMQ registration server
     zmq_host: str
@@ -71,8 +71,8 @@ class DeploymentConfig:
 DEPLOYMENTS = {
     "default": DeploymentConfig(
         name="default",
-        tornado_host="127.0.0.1",
-        tornado_port=8888,
+        http_host="127.0.0.1",
+        http_port=8888,
         zmq_host="127.0.0.1",
         zmq_port=4242,
         database_path="schedulezero_jobs.db",
@@ -83,8 +83,8 @@ DEPLOYMENTS = {
     
     "production": DeploymentConfig(
         name="production",
-        tornado_host="127.0.0.1",
-        tornado_port=8888,
+        http_host="127.0.0.1",
+        http_port=8888,
         zmq_host="127.0.0.1",
         zmq_port=4242,
         database_path="deployments/production/schedulezero_jobs.db",
@@ -95,8 +95,8 @@ DEPLOYMENTS = {
     
     "clock": DeploymentConfig(
         name="clock",
-        tornado_host="127.0.0.1",
-        tornado_port=8889,  # Different port!
+        http_host="127.0.0.1",
+        http_port=8889,  # Different port!
         zmq_host="127.0.0.1",
         zmq_port=4243,  # Different port!
         database_path="deployments/clock/schedulezero_jobs.db",
@@ -107,8 +107,8 @@ DEPLOYMENTS = {
     
     "test": DeploymentConfig(
         name="test",
-        tornado_host="127.0.0.1",
-        tornado_port=8890,
+        http_host="127.0.0.1",
+        http_port=8890,
         zmq_host="127.0.0.1",
         zmq_port=4244,
         database_path="deployments/test/schedulezero_jobs.db",
@@ -144,8 +144,8 @@ def get_deployment_config(deployment_name: Optional[str] = None) -> DeploymentCo
     config = DEPLOYMENTS[deployment_name]
     
     # Allow environment variable overrides
-    config.tornado_host = os.environ.get("SCHEDULEZERO_HOST", config.tornado_host)
-    config.tornado_port = int(os.environ.get("SCHEDULEZERO_PORT", config.tornado_port))
+    config.http_host = os.environ.get("SCHEDULEZERO_HOST", config.http_host)
+    config.http_port = int(os.environ.get("SCHEDULEZERO_PORT", config.http_port))
     config.zmq_host = os.environ.get("SCHEDULEZERO_ZMQ_HOST", config.zmq_host)
     config.zmq_port = int(os.environ.get("SCHEDULEZERO_ZMQ_PORT", config.zmq_port))
     config.log_level = os.environ.get("LOG_LEVEL", config.log_level)
@@ -168,7 +168,7 @@ def print_deployment_info(config: DeploymentConfig):
     print("=" * 80)
     print(f"  ScheduleZero Deployment: {config.name.upper()}")
     print("=" * 80)
-    print(f"Web Server:       http://{config.tornado_host}:{config.tornado_port}")
+    print(f"Web Server:       http://{config.http_host}:{config.http_port}")
     print(f"ZMQ Server:       {config.zmq_address}")
     print(f"Database:         {config.database_path}")
     print(f"Registry:         {config.registry_file}")

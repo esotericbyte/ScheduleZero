@@ -31,7 +31,7 @@ def cmd_list_deployments():
             config = get_deployment_config(name)
             source = "YAML" if (Path(f"deployments/{name}/config.yaml").exists()) else "Built-in"
             print(f"\n  {name.upper():<12} ({source})")
-            print(f"    Web:      {config.tornado_host}:{config.tornado_port}")
+            print(f"    Web:      {config.http_host}:{config.http_port}")
             print(f"    ZMQ:      {config.zmq_host}:{config.zmq_port}")
             print(f"    Database: {config.database_path}")
             if config.log_file:
@@ -49,8 +49,8 @@ def cmd_show_deployment(deployment_name: str):
         
         print(f"\nDeployment: {config.name.upper()}")
         print("=" * 60)
-        print(f"  Host:         {config.tornado_host}")
-        print(f"  HTTP Port:    {config.tornado_port}")
+        print(f"  Host:         {config.http_host}")
+        print(f"  HTTP Port:    {config.http_port}")
         print(f"  ZMQ Port:     {config.zmq_port}")
         print(f"  Database:     {config.database_path}")
         print(f"  Registry:     {config.registry_file}")

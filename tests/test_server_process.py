@@ -156,7 +156,7 @@ class SlowHandler(threading.Thread):
 @pytest.mark.parametrize("profile", sorted(DEPLOYMENTS))
 def test_every_profile_binds_loopback(profile):
     deployment = DEPLOYMENTS[profile]
-    assert ipaddress.ip_address(deployment.tornado_host).is_loopback
+    assert ipaddress.ip_address(deployment.http_host).is_loopback
     assert ipaddress.ip_address(deployment.zmq_host).is_loopback
 
 

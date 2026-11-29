@@ -683,7 +683,7 @@ def main():
             logger.info("Governor starting all", method="main", action="start")
             print(f"🚀 Starting {deployment_name} deployment...")
             print(f"📁 Logs: deployments/{deployment_name}/logs/")
-            print(f"🌐 Web UI: http://127.0.0.1:{DEPLOYMENT.tornado_port}")
+            print(f"🌐 Web UI: http://127.0.0.1:{DEPLOYMENT.http_port}")
             print(f"🔌 ZMQ Port: {DEPLOYMENT.zmq_port}")
             print()
             
