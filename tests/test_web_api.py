@@ -42,6 +42,7 @@ CONFIG = {"instance_name": "In-process test", "version": "test"}
 ROUTES = {
     ("GET", "/api/health"),
     ("GET", "/api/config"),
+    ("GET", "/about.json"),
     ("GET", "/api/handlers"),
     ("POST", "/api/schedule"),
     ("POST", "/api/run_now"),

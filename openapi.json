@@ -1,6 +1,121 @@
 {
   "components": {
     "schemas": {
+      "AboutDocument": {
+        "description": "The application document an instance is configured with. ScheduleZero has none.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "ref",
+          "name"
+        ],
+        "title": "AboutDocument",
+        "type": "object"
+      },
+      "AboutLibrary": {
+        "description": "A library the distribution requires, at its installed version.",
+        "properties": {
+          "libraries": {
+            "description": "What this library requires in turn; empty at one level.",
+            "items": {
+              "$ref": "#/components/schemas/AboutLibrary"
+            },
+            "title": "Libraries",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "AboutLibrary",
+        "type": "object"
+      },
+      "AboutOut": {
+        "description": "What the server reports about the code it is running.",
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The commit the code runs from, in a source checkout; otherwise null.",
+            "title": "Commit"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AboutDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "description": "The app's id; machine-readable.",
+            "title": "Id",
+            "type": "string"
+          },
+          "libraries": {
+            "description": "The distribution's direct requirements, as installed.",
+            "items": {
+              "$ref": "#/components/schemas/AboutLibrary"
+            },
+            "title": "Libraries",
+            "type": "array"
+          },
+          "name": {
+            "description": "The app's name, display text.",
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "description": "The installed distribution's version.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "commit"
+        ],
+        "title": "AboutOut",
+        "type": "object"
+      },
       "CronTriggerSpec": {
         "additionalProperties": false,
         "description": "Run when the current time matches every given field.\n\nEach field takes an integer or an APScheduler cron expression such as\n``\"*/15\"`` or ``\"mon-fri\"``.",
@@ -946,6 +1061,28 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/about.json": {
+      "get": {
+        "description": "The server's name, version and commit, and its libraries as installed.",
+        "operationId": "about_document_about_json_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "About Document",
+        "tags": [
+          "server"
+        ]
+      }
+    },
     "/api/config": {
       "get": {
         "description": "The instance's configuration file, as loaded.",

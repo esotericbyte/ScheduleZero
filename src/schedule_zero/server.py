@@ -239,6 +239,7 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
                 job_executor=job_executor,
                 execution_log=execution_log,
                 config=config,
+                frontend_dir=deployment.frontend_dir,
             )
             server = _Server(
                 uvicorn.Config(

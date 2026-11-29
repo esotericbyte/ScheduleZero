@@ -47,6 +47,10 @@ class DeploymentConfig:
     
     # Handler registry
     registry_file: str
+
+    # The directory the web interface was built into (`npm run build` in
+    # frontend/). The API is served without it when it holds no build.
+    frontend_dir: str = "frontend/build"
     
     def __post_init__(self):
         """Ensure directories exist."""
@@ -158,6 +162,9 @@ def get_deployment_config(deployment_name: Optional[str] = None) -> DeploymentCo
     
     if os.environ.get("SCHEDULEZERO_REGISTRY"):
         config.registry_file = os.environ.get("SCHEDULEZERO_REGISTRY")
+
+    if os.environ.get("SCHEDULEZERO_FRONTEND_DIR"):
+        config.frontend_dir = os.environ.get("SCHEDULEZERO_FRONTEND_DIR")
     
     return config
 
@@ -172,6 +179,7 @@ def print_deployment_info(config: DeploymentConfig):
     print(f"ZMQ Server:       {config.zmq_address}")
     print(f"Database:         {config.database_path}")
     print(f"Registry:         {config.registry_file}")
+    print(f"Interface:        {config.frontend_dir}")
     print(f"Log Level:        {config.log_level}")
     if config.log_file:
         print(f"Log File:         {config.log_file}")
