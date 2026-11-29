@@ -17,18 +17,9 @@ dependencies = [
 [project.scripts]
 sz-testbed = "schedule_zero_testbed.cli:app"
 
-[tool.poetry]
-packages = [{include = "schedule_zero_testbed", from = "src"}]
-
-[tool.poetry.dependencies]
-apscheduler = {allow-prereleases = true}
-
-[tool.poetry.group.schedulezero.dependencies]
-schedule-zero = {path = "..", develop = true}
-
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["uv_build>=0.11.25,<0.12.0"]
+build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
@@ -47,3 +38,11 @@ markers = [
     "testbed: the test bed's own pieces, alone or driving APScheduler; no ScheduleZero code",
     "schedulezero: ScheduleZero code running on APScheduler",
 ]
+
+# `uv sync` installs the schedulezero group along with dev. Leave it out with
+# `uv sync --no-group schedulezero` for an environment with no ScheduleZero in it.
+[tool.uv]
+default-groups = ["dev", "schedulezero"]
+
+[tool.uv.sources]
+schedule-zero = { path = "../", editable = true }
