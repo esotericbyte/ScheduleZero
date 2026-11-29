@@ -30,7 +30,7 @@ The execution logging system:
 
 2. **JobExecutionRecord** (dataclass)
    - Captures: job_id, handler_id, method_name, timing, status, result, error, attempt_number
-   - Status values: `"running"`, `"success"`, `"error"`, `"timeout"`
+   - Status values: `"running"`, `"success"`, `"error"`, `"retry"`, `"abandoned"` (see [Job dispatch](job-dispatch.md), section 6)
 
 3. **API Handlers** (`api/job_execution_log_api.py`)
    - Four endpoints for querying execution data
@@ -46,10 +46,11 @@ The execution logging system:
 │   ↓                                                           │
 │ execution_log.record_start() → JobExecutionRecord           │
 │   ↓                                                           │
-│ Execute job via ZMQ                                          │
+│ Send the request; the handler acknowledges and reports      │
 │   ↓                                                           │
-│ Success? → execution_log.record_success()                   │
-│ Error? → execution_log.record_error(is_final=...)          │
+│ Completed? → execution_log.record_completion()              │
+│ Not delivered? → execution_log.record_error(is_final=...)  │
+│ No report in time? → execution_log.record_abandoned()      │
 │   ↓                                                           │
 │ Record stored in circular buffer                            │
 │   ↓                                                           │
@@ -69,7 +70,7 @@ Returns recent job executions with optional filtering.
 - `limit` (int, default=100): Maximum number of records to return
 - `handler_id` (string, optional): Filter by handler ID
 - `job_id` (string, optional): Filter by job ID
-- `status` (string, optional): Filter by status (`success`, `error`, `running`, `timeout`)
+- `status` (string, optional): Filter by status (`success`, `error`, `running`, `retry`, `abandoned`)
 
 **Response:**
 ```json
@@ -226,20 +227,24 @@ If you frequently see high utilization, consider increasing `max_size`.
 
 ## Retry Tracking
 
-The system tracks retry attempts for failed jobs:
+Only the delivery of a request is retried. A request that reached its handler is never sent again, so a run is one call of the handler ([Job dispatch](job-dispatch.md), section 3).
 
 ```json
 {
-  "job_id": "flaky_task",
+  "job_id": "nightly_report",
+  "run_id": "0e8f6a52-0c1d-4e0b-9d3a-5b6f1f0c2a77",
   "status": "error",
-  "attempt_number": 3,  // Final attempt (JobExecutor retries up to 3 times)
-  "error": "Handler timeout after exponential backoff"
+  "attempt_number": 3,
+  "max_attempts": 3,
+  "error": "Handler 'reports' at tcp://127.0.0.1:4250 did not accept a connection within 10 s"
 }
 ```
 
-- **attempt_number**: Which retry attempt this record represents (1 = first try, 3 = final retry)
-- Successful retries will have `status: "success"` with `attempt_number > 1`
-- Final failures have `status: "error"` and `attempt_number = max_retries`
+1. `attempt_number` is which attempt to deliver the request this is, out of `max_attempts`.
+2. A request delivered on a later attempt has `status: "success"` or `"error"` with `attempt_number > 1`.
+3. A request that was never delivered has `status: "error"` and `attempt_number` equal to `max_attempts`.
+4. A handler's own failure has `status: "error"` with `attempt_number: 1`.
+5. A run whose handler took it on and did not report in time has `status: "abandoned"`.
 
 ## Performance Notes
 
@@ -281,8 +286,8 @@ curl "http://localhost:8888/api/executions/stats" | jq '.by_handler | to_entries
 # Get recent errors for a specific handler
 curl "http://localhost:8888/api/executions/errors?limit=10" | jq '.errors[] | select(.handler_id == "discord_bot")'
 
-# Find jobs that are timing out
-curl "http://localhost:8888/api/executions?status=timeout"
+# Find jobs whose handler took them on and never reported
+curl "http://localhost:8888/api/executions?status=abandoned"
 ```
 
 ### 3. Performance Analysis

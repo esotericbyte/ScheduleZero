@@ -64,7 +64,7 @@
 - 🚀 **Fast**: Modern async Python (asyncio, FastAPI, APScheduler 4.x)
 - 🔄 **Distributed**: Separate process handlers with observability
 - 💾 **Flexible Storage**: SQLite (default) or PostgreSQL/MySQL
-- 🛡️ **Resilient**: Automatic retries with exponential backoff
+- 🛡️ **Resilient**: A job is acknowledged, then completed; only its delivery is retried, with exponential backoff
 ---
 
 <!-- 
@@ -339,6 +339,12 @@ GET /api/health
 | `SCHEDULEZERO_DATABASE_URL` | `sqlite:///schedulezero_jobs.db` | Database connection |
 | `SCHEDULEZERO_CONFIG_PATH` | `config.yaml` | Config file path |
 | `SCHEDULEZERO_REGISTRY_PATH` | `handler_registry.yaml` | Registry file path |
+| `SCHEDULEZERO_MAX_RUNNING_JOBS` | `8` | Jobs the scheduler runs at once |
+| `SCHEDULEZERO_DELIVERY_TIMEOUT` | `10` | Seconds a handler has to acknowledge a job |
+| `SCHEDULEZERO_DELIVERY_ATTEMPTS` | `3` | Times an undelivered job is sent |
+| `SCHEDULEZERO_MAX_JOB_DURATION` | `3600` | Seconds a job may run before it is recorded as abandoned |
+
+The same four can be set in the `dispatch` section of `config.yaml`, where a job's duration can also be set for one handler or one method. See [Job dispatch](docs/api/job-dispatch.md) for the protocol between server and handler, the timeouts and the concurrency settings.
 
 ### Trigger Types
 
