@@ -20,11 +20,24 @@ from schedule_zero_testbed.sounds import (
 
 MAX_BYTES = 400 * 1024
 
+# The recordings the example soundscape plays; the default clock uses none of them.
+SOUNDSCAPE_SOUNDS = {
+    "bell_church.ogg",
+    "bells_sleigh.ogg",
+    "bird_blackbird.ogg",
+    "bird_cuckoo.ogg",
+    "bird_nightingale.ogg",
+    "whale_song_1.ogg",
+    "whale_song_2.ogg",
+}
+
 
 def test_sound_directory_holds_only_the_sounds_and_their_attribution() -> None:
-    names = sorted(path.name for path in SOUND_DIR.iterdir())
-    assert names == ["ATTRIBUTION.md", "hour_bong.ogg", "quarter_1.ogg", "quarter_2.ogg", "quarter_3.ogg"]
-    assert set(sound_files()) == {HOUR_BONG, *QUARTER_CHIMES.values()}
+    names = {path.name for path in SOUND_DIR.iterdir()}
+    clock_sounds = {"hour_bong.ogg", "quarter_1.ogg", "quarter_2.ogg", "quarter_3.ogg"}
+    assert names == {"ATTRIBUTION.md"} | clock_sounds | SOUNDSCAPE_SOUNDS
+    assert {path.name for path in sound_files()} == clock_sounds | SOUNDSCAPE_SOUNDS
+    assert {HOUR_BONG.name, *(path.name for path in QUARTER_CHIMES.values())} == clock_sounds
 
 
 def test_every_sound_has_exactly_one_attribution_row() -> None:
@@ -64,3 +77,12 @@ def test_durations_fit_their_use() -> None:
     quarters = [ogg_info(QUARTER_CHIMES[quarter]).duration_s for quarter in (1, 2, 3)]
     assert all(10 <= duration <= 25 for duration in quarters)
     assert quarters[2] > quarters[0], "the three-quarter chime is the longest"
+
+
+def test_soundscape_sounds_are_short() -> None:
+    for name in sorted(SOUNDSCAPE_SOUNDS):
+        assert 5 <= ogg_info(SOUND_DIR / name).duration_s <= 15, name
+
+
+def test_only_cc0_and_cc_by_are_allowed() -> None:
+    assert all(licence == "CC0 1.0" or licence.startswith("CC BY ") for licence in ALLOWED_LICENCES)

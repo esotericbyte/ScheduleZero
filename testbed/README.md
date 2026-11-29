@@ -15,7 +15,7 @@ A separate Poetry project for testing the scheduler ScheduleZero is built on, AP
 
 ## 1 Why it is a separate project
 
-The test bed needs things the scheduler must not ship: pytest, Typer and three quarters of a megabyte of sound recordings. It also needs to move independently. The point of a test bed is to run the same checks against another APScheduler release, upstream's main branch or a fork, and that means changing one dependency and re-locking without touching the lock the scheduler is deployed from.
+The test bed needs things the scheduler must not ship: pytest, Typer, a YAML reader, a Lua runtime and nearly two megabytes of sound recordings. It also needs to move independently. The point of a test bed is to run the same checks against another APScheduler release, upstream's main branch or a fork, and that means changing one dependency and re-locking without touching the lock the scheduler is deployed from.
 
 So it is its own installable, `schedule-zero-testbed`, importing as `schedule_zero_testbed`, in `testbed/` at the repository root. Poetry 2.2.1, the version installed here, has no workspace command, so the link to the scheduler is a path dependency on the parent directory, held in a dependency group named `schedulezero`. The group is installed by default; leave it out and the environment holds APScheduler and the test bed and nothing of ScheduleZero.
 
@@ -29,7 +29,7 @@ poetry install
 poetry run pytest
 ```
 
-`poetry run pytest` starts nothing outside its own process: no ScheduleZero server, no handler process, no audio. The whole suite takes about 40 seconds.
+`poetry run pytest` starts nothing outside its own process: no ScheduleZero server, no handler process, no audio. The whole suite takes about a minute.
 
 To run only one tier:
 
@@ -60,7 +60,7 @@ Some of these tests describe behaviour rather than demand it. `test_job_executor
 
 ### 3.2 `tests/chimes`: the test bed's own pieces
 
-These import the test bed and may import APScheduler, but never ScheduleZero. They cover the chime plan, the compressed clock, the handler, the players, the sound files and the command line, and they run the clock on APScheduler. A failure here points at the test bed first.
+These import the test bed and may import APScheduler, but never ScheduleZero. They cover the chime plan, the compressed clock, the handler, the players, the sound files, the soundscapes with their Lua sandbox and the command line, and they run the clock on APScheduler. A failure here points at the test bed first.
 
 ### 3.3 `tests/schedulezero`: ScheduleZero on APScheduler
 
@@ -107,6 +107,80 @@ APScheduler 4 has no clock to inject; its triggers read the real time. The test 
 
 With `--audio` a compressed plan is still played one sound at a time, at full length, so it goes on ringing long after its window: a simulated day is 300 strikes and 72 quarter chimes, about an hour of sound.
 
+### 5.3 Soundscapes
+
+Which sounds a chime plays is read from a YAML settings file, a soundscape. The packaged default, `src/schedule_zero_testbed/soundscapes/default.yaml`, is the clock as it has always sounded: the Westminster quarters and a single gong repeated once per strike. A handler given no soundscape uses it, so with no settings file nothing changes.
+
+Any other settings file is laid over the default. A sound or slot it names replaces the default's; whatever it leaves out stays. `--soundscape` on `strike`, `quarter`, `chime` and `serve` takes a file, or the name of a packaged soundscape.
+
+#### 5.3.1 The settings file
+
+```yaml
+soundscape: night-whales          # a name, required
+description: Whales after the night hours.
+
+sounds:                           # names for Ogg Vorbis files
+  whale:
+    file: whale_song_1.ogg        # beside this file, else among the packaged sounds
+    use: Night hours              # optional; defaults to the attribution row's
+
+slots:                            # each slot is a list of sound names
+  after_quarter: []
+
+rules:
+  - name: whales-at-night
+    lua: |
+      function(t)
+        if t.event == "hour" and (t.hour >= 22 or t.hour <= 4) then
+          return {after = "whale"}
+        end
+      end
+```
+
+There are eight slots. A quarter chime plays `before_quarter`, then its own slot, `quarter_1`, `quarter_2` or `quarter_3`, then `after_quarter`. An hour chime plays `before_hour`, then `hour_strike` once for every strike, then `after_hour`. A slot may be one name, a list, or an empty list for silence.
+
+The file is read with PyYAML's safe loader and checked in full when it is loaded. An unknown key, a missing sound file, a file that is not Ogg Vorbis, a sound with no row in the `ATTRIBUTION.md` of its own directory, a slot naming an unknown sound and a Lua syntax error are all errors at load, and the message names the file and the key, for example `my.yaml: slots.after_hour[1]: unknown sound 'whale'`. `sz-testbed soundscape check FILE` loads a file and prints what it defines.
+
+#### 5.3.2 Rules
+
+A rule is a Lua function, written in the settings file under `lua`, or in a file beside it named by `lua_file`. The text is either a function expression, `function(t) ... end`, or a chunk that returns one, which leaves room for helper functions above it.
+
+The rule is given one table describing the chime:
+
+| Field | Value |
+|---|---|
+| `year`, `month`, `day` | The chime's date |
+| `hour`, `minute` | Its time, on the 24-hour clock |
+| `weekday` | 1 for Monday to 7 for Sunday |
+| `yday` | Day of the year, from 1 |
+| `event` | `"hour"` or `"quarter"` |
+| `quarter` | 1, 2 or 3 at a quarter chime; nil on the hour |
+| `strikes` | How many times the hour strikes; 0 at a quarter |
+| `slot` | The chime's own slot, `"hour_strike"` or for example `"quarter_2"` |
+
+It returns nothing, or a table with any of three keys. `before` and `after` are sounds to add before and after the chime. `replace` is a table of `slot = sounds`, played in place of one of the chime's own slots. In all three, sounds are one sound name or a list of at most eight.
+
+Rules run in the order they are written. Their additions gather, and when two replace the same slot the later one wins. The date and time are the clock's own: the test bed's clock runs in UTC unless the plan is started with an offset.
+
+A rule sees only the moment of its chime and has no random numbers, so `sz-testbed soundscape plan` can list exactly what the clock will play.
+
+A rule that fails costs the clock nothing. If any rule raises an error, runs past a limit or returns something unusable, the failure is logged as a warning and that one chime plays its slots with no rule applied.
+
+#### 5.3.3 The sandbox
+
+Rules run inside Python through lupa, in PUC Lua 5.4, as untrusted code. `lua_rules.py` describes the confinement; in short:
+
+1. `io`, `os`, `package`, `require`, `debug`, `load`, `loadfile`, `dofile`, lupa's `python` table, coroutines, `pcall`, the metatable and raw-access functions and `print` are deleted from the runtime. The string library keeps `byte`, `char`, `format`, `len`, `lower`, `sub` and `upper`. What is left is arithmetic, `table`, iteration and `error`.
+2. lupa registers neither `python.eval` nor `python.builtins`, its attribute filter refuses every attribute of a Python object, and a rule is only ever handed numbers and strings.
+3. Rule text compiles as source only, never bytecode.
+4. Each run is limited to 100,000 Lua instructions and half a second, and the runtime to 2 MiB of memory. A rule has no way to catch the error that stops it.
+
+`tests/chimes/test_lua_rules.py` runs 47 scripts that each try one way out and checks that the same kind of script does get out of an unstripped runtime.
+
+#### 5.3.4 The example
+
+`soundscapes/example_birds_whales_bells.yaml` is an example, not the default. It keeps the clock and adds a blackbird around a dawn that moves through the year, a cuckoo on spring half hours, a nightingale on May and June evenings, humpback whales after the night hours, sleigh bells in December and a church bell on Sundays, Christmas Day and Easter Sunday, the last worked out in Lua in a file beside it.
+
 ## 6 The command line
 
 ```
@@ -118,6 +192,17 @@ poetry run sz-testbed strike 3                  # strike three now, aloud: three
 poetry run sz-testbed strike 3 --pause 0.5      # the same with half a second of silence after each
 poetry run sz-testbed quarter 2                 # chime the half hour now, aloud
 poetry run sz-testbed serve                     # ZeroMQ handler for a running ScheduleZero server
+poetry run sz-testbed soundscape list           # the packaged soundscapes
+poetry run sz-testbed soundscape check my.yaml  # load a settings file and print what it defines
+poetry run sz-testbed soundscape plan --soundscape example_birds_whales_bells --date 2026-06-21 --hours 24
+poetry run sz-testbed strike 23 --soundscape example_birds_whales_bells   # aloud: 23 strikes and a whale
+```
+
+`soundscape plan` is a dry run. It plays nothing and prints the sounds each chime would play, one line per chime, with any rule failure under the chime it affected; it exits with 1 if there was one. `--date` is the first whole hour, a date or an ISO 8601 time, read as UTC when it has no offset.
+
+```
+2026-06-21 Sun 03:00  hour     hour_bong x3, blackbird, whale_1  (47.6 s)
+2026-06-21 Sun 03:15  quarter  quarter_1, blackbird  (25.6 s)
 ```
 
 `serve` is the old handler process. It registers with a ScheduleZero server that is already running and does not start one. `--test`, the default, is `ding-dong-test` on port 4246 talking to a server on 4242; `--deploy` is `ding-dong-handler` on 4245 talking to 4243. The old environment variables still work.
@@ -126,9 +211,11 @@ Audio goes through a command-line player found on the machine: `paplay`, `pw-pla
 
 ## 7 Sounds
 
-The four recordings in `src/schedule_zero_testbed/sounds/` are of a 1920s Gustav Becker wall clock chiming the Westminster quarters, published on Freesound under CC0 1.0. `ATTRIBUTION.md` in that directory gives the source URL, author, licence, edit and checksum of each file, and `tests/chimes/test_sounds.py` fails if a file and its row disagree.
+`src/schedule_zero_testbed/sounds/` holds eleven recordings. The four the clock plays by default are of a 1920s Gustav Becker wall clock chiming the Westminster quarters, published on Freesound under CC0 1.0. The other seven are for soundscapes and come from Wikimedia Commons: a blackbird, a cuckoo, a nightingale, two phrases of humpback whale song, sleigh bells and a church bell, under CC0 1.0, CC BY 3.0 and CC BY 2.5.
 
-Only CC0 and CC BY sounds may be added. A new file needs its row in `ATTRIBUTION.md` in the same change.
+`ATTRIBUTION.md` in that directory gives the source URL, author, licence, edit and checksum of each file, and `tests/chimes/test_sounds.py` fails if a file and its row disagree.
+
+Only CC0 and CC BY sounds may be added. A new file needs its row in `ATTRIBUTION.md` in the same change, and a soundscape refuses to load a sound that has none.
 
 ## 8 Testing a different APScheduler
 

@@ -9,7 +9,9 @@ Everything here goes through APScheduler's public API:
    204 s (``tests/upstream/test_job_executors.py`` pins that behaviour down).
    On a worker thread the strike holds up no other job.
 2. ``add_schedule`` with a ``DateTrigger`` schedules each event once, at the
-   real instant the compressed clock gives it.
+   real instant the compressed clock gives it.  The event's own time, the
+   simulated one, goes with it as ``params["at"]``, so a soundscape's rules
+   see the date and time the chime is for.
 3. ``subscribe`` to ``JobReleased`` collects, per event, the scheduled start,
    the actual start and the outcome as APScheduler itself reports them.
 """
@@ -84,7 +86,7 @@ async def schedule_chime_plan(
             task_id(event.method),
             DateTrigger(clock.to_real(event.at)),
             id=event.job_id,
-            args=[event.params],
+            args=[{**event.params, "at": event.at.isoformat()}],
         )
 
 

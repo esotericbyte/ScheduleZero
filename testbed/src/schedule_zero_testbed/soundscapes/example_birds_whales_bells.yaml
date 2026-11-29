@@ -1,0 +1,129 @@
+# An EXAMPLE soundscape, not the default.  Try it without a sound being played:
+#
+#     sz-testbed soundscape plan --soundscape example_birds_whales_bells --date 2026-06-21 --hours 24
+#
+# It is laid over the default soundscape, so the Westminster quarters and the
+# hour gong stay as they are.  This file adds seven recordings and six rules
+# that decide, from the date and time of each chime, which of them to play.
+#
+# The dates and times a rule sees are the clock's own.  The test bed's clock
+# runs in UTC unless the plan is started with an offset (--start or --date
+# 2026-06-21T00:00:00+02:00), so "dawn" below is dawn on that clock.
+
+soundscape: example-birds-whales-bells
+description: >-
+  Example. Birds around dawn, a cuckoo on spring half hours, a nightingale on
+  May and June evenings, whales at night, sleigh bells in December and a church
+  bell on Sundays, Christmas Day and Easter Sunday.
+
+sounds:
+  blackbird:
+    file: bird_blackbird.ogg
+    use: Dawn chorus
+  cuckoo:
+    file: bird_cuckoo.ogg
+    use: Spring half hours
+  nightingale:
+    file: bird_nightingale.ogg
+    use: May and June evenings
+  whale_1:
+    file: whale_song_1.ogg
+    use: Night hours
+  whale_2:
+    file: whale_song_2.ogg
+    use: Night hours
+  sleigh_bells:
+    file: bells_sleigh.ogg
+    use: The glee bells of December
+  church_bell:
+    file: bell_church.ogg
+    use: Sundays and feast days
+
+# No slots are changed here.  To silence the half hour, for instance:
+#
+# slots:
+#   quarter_2: []
+
+# A rule is a Lua function.  It is given one table, t, with the fields
+#   year, month, day, hour, minute   the chime's date and time
+#   weekday                          1 is Monday, 7 is Sunday
+#   yday                             day of the year, from 1
+#   event                            "hour" or "quarter"
+#   quarter                          1, 2 or 3 at a quarter chime; nil on the hour
+#   strikes                          how many times the hour strikes; 0 at a quarter
+#   slot                             the chime's own slot: "hour_strike" or "quarter_2"
+# and returns nothing, or a table with any of
+#   before  = sounds to play before the chime
+#   after   = sounds to play after it
+#   replace = {slot = sounds}        played in place of one of the chime's slots
+# where "sounds" is one sound name or a list of them.
+rules:
+  - name: dawn-chorus
+    # Sunrise in local solar time at about 50 degrees north, from the length
+    # of the day: 16.2 hours at midsummer (day 172), 7.8 at midwinter.  The
+    # blackbird sings after every chime from an hour before sunrise until an
+    # hour and a half after it, so near 03:54 in June and near 08:06 in
+    # December.
+    lua: |
+      function(t)
+        local day_length = 12 + 4.2 * math.cos(2 * math.pi * (t.yday - 172) / 365)
+        local sunrise = 12 - day_length / 2
+        local now = t.hour + t.minute / 60
+        if now >= sunrise - 1 and now <= sunrise + 1.5 then
+          return {after = "blackbird"}
+        end
+      end
+
+  - name: spring-cuckoo
+    # April to June, from eight in the morning to six in the evening, the
+    # cuckoo calls the half hour in place of the chime.
+    lua: |
+      function(t)
+        local spring = t.month >= 4 and t.month <= 6
+        if spring and t.quarter == 2 and t.hour >= 8 and t.hour < 18 then
+          return {replace = {quarter_2 = "cuckoo"}}
+        end
+      end
+
+  - name: nightingale
+    # May and June evenings: the nightingale follows the :45 chime from 20:45
+    # to 23:45.
+    lua: |
+      function(t)
+        local season = t.month == 5 or t.month == 6
+        if season and t.quarter == 3 and t.hour >= 20 then
+          return {after = "nightingale"}
+        end
+      end
+
+  - name: whales-at-night
+    # On the hour from 22:00 to 04:00 a humpback sings after the last strike.
+    # Which of the two recordings is worked out from the night and the hour:
+    # the hours of one night alternate, and the next night starts on the other
+    # song.  A night belongs to the day it began on.
+    lua: |
+      function(t)
+        if t.event == "hour" and (t.hour >= 22 or t.hour <= 4) then
+          local songs = {"whale_1", "whale_2"}
+          local night = t.hour >= 22 and t.yday or t.yday - 1
+          local hours_in = (t.hour + 2) % 24
+          return {after = songs[(night + hours_in) % #songs + 1]}
+        end
+      end
+
+  - name: december-glee-bells
+    # Sleigh bells ring in every hour from 08:00 to 20:00 in December, and
+    # every chime of Christmas Eve and Christmas Day in those hours.
+    lua: |
+      function(t)
+        if t.month ~= 12 or t.hour < 8 or t.hour > 20 then return end
+        local christmas = t.day == 24 or t.day == 25
+        if t.event == "hour" or christmas then
+          return {before = "sleigh_bells"}
+        end
+      end
+
+  - name: church-bell
+    # Kept in a file beside this one, to show that a rule can live there and
+    # can have helper functions of its own.
+    lua_file: example_church_bell.lua

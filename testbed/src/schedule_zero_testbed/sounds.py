@@ -16,7 +16,7 @@ SOUND_DIR = Path(__file__).with_name("sounds")
 ATTRIBUTION_FILE = SOUND_DIR / "ATTRIBUTION.md"
 
 # Only these licences may ship with the test bed.
-ALLOWED_LICENCES = ("CC0 1.0", "CC BY 3.0", "CC BY 4.0")
+ALLOWED_LICENCES = ("CC0 1.0", "CC BY 2.5", "CC BY 3.0", "CC BY 4.0")
 
 HOUR_BONG = SOUND_DIR / "hour_bong.ogg"
 QUARTER_CHIMES = {

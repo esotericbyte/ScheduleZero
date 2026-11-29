@@ -1,0 +1,38 @@
+# The default soundscape: the clock as it has always sounded.
+#
+# A 1920s Gustav Becker wall clock chiming the Westminster quarters, and one
+# gong repeated once per strike on the hour.  Every other settings file is laid
+# over this one, so a file only has to say what it adds or changes.
+
+soundscape: westminster
+description: Westminster quarters and a single repeated gong on the hour.
+
+# A sound is a name for an Ogg Vorbis file.  The file is looked for beside the
+# settings file, then among the sounds packaged with the test bed, and it must
+# have a row in the ATTRIBUTION.md of the directory it is found in.
+sounds:
+  quarter_1:
+    file: quarter_1.ogg
+    use: Quarter chime at :15
+  quarter_2:
+    file: quarter_2.ogg
+    use: Quarter chime at :30
+  quarter_3:
+    file: quarter_3.ogg
+    use: Quarter chime at :45
+  hour_bong:
+    file: hour_bong.ogg
+    use: One hour strike
+
+# A slot is a list of sound names, played in order.  A quarter chime plays
+# before_quarter, its own quarter slot and after_quarter.  An hour chime plays
+# before_hour, then hour_strike once for every strike, then after_hour.
+slots:
+  before_quarter: []
+  quarter_1: [quarter_1]
+  quarter_2: [quarter_2]
+  quarter_3: [quarter_3]
+  after_quarter: []
+  before_hour: []
+  hour_strike: [hour_bong]
+  after_hour: []
