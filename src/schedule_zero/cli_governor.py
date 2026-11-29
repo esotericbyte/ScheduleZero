@@ -22,8 +22,8 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional
 
-from src.schedule_zero.logging_config import setup_logging, get_logger
-from src.schedule_zero.deployment_config import get_deployment_config
+from schedule_zero.logging_config import setup_logging, get_logger
+from schedule_zero.deployment_config import get_deployment_config
 
 # Will be set when we know the deployment name
 DEPLOYMENT = None

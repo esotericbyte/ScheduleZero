@@ -4,10 +4,10 @@
 
 ### pyproject.toml - POETRY-MANAGED SECTIONS
 **NEVER MANUALLY EDIT POETRY-MANAGED SECTIONS OF pyproject.toml!**
-- Poetry-managed sections: `[project.dependencies]`, `[tool.poetry]` (except scripts), `[build-system]`
+- Poetry-managed sections: `[project.dependencies]`, `[tool.poetry]`, `[build-system]`
 - **ONLY** use `poetry add` or `poetry remove` commands to change dependencies
 - **NEVER** directly edit the dependencies array or tool.poetry sections
-- Manual edits allowed ONLY in: `[tool.pytest.ini_options]`, `[tool.poetry.scripts]`
+- Manual edits allowed ONLY in: `[tool.pytest.ini_options]`, `[project.scripts]`
 - If dependencies need changes: Use `poetry add package` or `poetry remove package`
 - LLM models tend to violate this rule - be vigilant!
 
