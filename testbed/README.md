@@ -87,7 +87,7 @@ The async tests use anyio's pytest plugin with `pytestmark = pytest.mark.anyio`,
 
 The handler no longer subclasses the ZeroMQ base class and needs no server. Its player, its pause after each sound and its wall clock are passed in, which is what lets a test drive it without audio and without waiting.
 
-It can be scheduled three ways. `chime_runner.run_chime_plan` schedules it directly on an `AsyncScheduler`, one `DateTrigger` per event. `ding_dong_zmq.DingDongZMQHandler` wraps it as a ScheduleZero remote handler, the shape the old file had. And since each method is a plain callable taking a dict, it can be registered wherever ScheduleZero accepts one.
+It can be scheduled three ways. `chime_runner.run_chime_plan` schedules it directly on an `AsyncScheduler`, one `DateTrigger` per event. `ding_dong_zmq.DingDongZMQHandler` wraps it as a ScheduleZero remote handler, the shape the old file had; a chime sent by a server is acknowledged at once, struck in a worker thread and reported to the server when its last sound has ended, so a long strike is neither timed out nor sent again. And since each method is a plain callable taking a dict, it can be registered wherever ScheduleZero accepts one.
 
 ### 5.1 One sound at a time
 
