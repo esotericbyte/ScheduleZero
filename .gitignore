@@ -43,9 +43,16 @@ deployments/*/pids/
 *.sqlite
 *.sqlite3
 
+# Runtime state the server rewrites on every handler registration
+handler_registry.yaml
+
+# Logs
+/logs/
+
 # Test outputs
 test_output/
 tests/test_output/
+tests/test_logs/
 tests/ding_dong_logs/
 
 # MkDocs
