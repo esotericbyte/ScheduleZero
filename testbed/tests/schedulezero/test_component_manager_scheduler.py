@@ -29,7 +29,7 @@ SCHEDULER_ONLY = {
     "components": {
         "scheduler": {"enabled": True, "datastore": {"type": "memory"}},
         "event_broker": {"enabled": False},
-        "tornado": {"enabled": False},
+        "web_server": {"enabled": False},
         "handlers": {"local": {"enabled": False}, "remote": {"enabled": False}},
         "zmq_client": {"enabled": False},
     }
@@ -43,7 +43,7 @@ def noop() -> None:
 async def test_scheduler_only_config_starts_nothing_else() -> None:
     async with ComponentManager(SCHEDULER_ONLY) as manager:
         assert isinstance(manager.components["scheduler"], AsyncScheduler)
-        assert manager.components["tornado"] is None
+        assert manager.components["web_server"] is None
         assert manager.components["local_handlers"] is None
         assert manager.components["remote_handlers"] is None
         assert manager.components["zmq_client"] is None

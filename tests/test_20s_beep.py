@@ -31,7 +31,7 @@ async def main():
     print("This will wait 30 seconds to see if the 20s task fires\n")
     
     config = load_component_config("test")
-    config['components']['tornado']['enabled'] = False
+    config['components']['web_server']['enabled'] = False
     config['components']['handlers']['local']['enabled'] = False
     config['components']['handlers']['remote']['enabled'] = False
     

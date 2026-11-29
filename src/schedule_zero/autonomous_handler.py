@@ -118,7 +118,7 @@ class AutonomousHandler:
                 'mode': 'autonomous'
             },
             'components': {
-                'tornado': {
+                'web_server': {
                     'enabled': False  # No web UI for autonomous handlers
                 },
                 'scheduler': {

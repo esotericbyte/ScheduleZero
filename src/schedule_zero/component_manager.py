@@ -1,7 +1,7 @@
 """Component Manager for conditional startup/shutdown of ScheduleZero components.
 
 Allows toggling components based on configuration:
-- Tornado web server
+- Web server (the HTTP API)
 - APScheduler
 - ZMQ Event Broker
 - Handler Registry (local/remote)
@@ -26,6 +26,11 @@ from .handler_registry import RegistryManager
 from .logging_config import get_logger
 
 logger = get_logger(__name__, component="ComponentManager")
+
+# The keys the 'components' section of a configuration may hold.
+KNOWN_COMPONENTS = frozenset(
+    {'web_server', 'scheduler', 'event_broker', 'handlers', 'zmq_client'}
+)
 
 
 class ComponentManager:
@@ -139,35 +144,60 @@ class ComponentManager:
         else:
             raise ValueError(f"Unknown event broker type: {broker_type}")
     
-    async def start_tornado(self):
-        """Start Tornado web server if enabled.
-        
+    async def start_web_server(self):
+        """Start the HTTP API if enabled.
+
+        The API is the one ``python -m schedule_zero.server`` serves: the
+        FastAPI application of ``schedule_zero.web`` on uvicorn. It works on
+        the scheduler and the remote handler registry, so both must be
+        enabled with it. It listens on loopback unless the configuration
+        names another host.
+
         Returns:
-            Tornado server instance or None if disabled
+            The running server, or None if disabled
         """
-        tornado_config = self.config.get('components', {}).get('tornado', {})
-        if not tornado_config.get('enabled', True):
-            logger.info("Tornado server disabled")
+        web_config = self.config.get('components', {}).get('web_server', {})
+        if not web_config.get('enabled', True):
+            logger.info("Web server disabled")
             return None
-        
-        # Import here to avoid circular dependency
-        from .tornado_app_server import TornadoAppServer
-        
-        host = tornado_config.get('host', '0.0.0.0')
-        port = tornado_config.get('port', 8888)
-        
-        # Tornado server needs scheduler reference
+
         scheduler = self.components.get('scheduler')
-        
-        server = TornadoAppServer(
-            host=host,
-            port=port,
-            scheduler=scheduler
+        registry = self.components.get('remote_handlers')
+        if scheduler is None or registry is None:
+            raise ValueError(
+                "The web server needs the scheduler and the remote handlers; "
+                "enable both, or disable 'web_server'"
+            )
+
+        # Imported here so that a configuration without the web server does
+        # not load the HTTP stack.
+        from .job_execution_log import JobExecutionLog
+        from .job_executor import JobExecutor
+        from .server import BackgroundHttpServer
+        from .web.app import create_app
+        from .web.dependencies import JOB_EXECUTOR_TASK_ID
+
+        host = web_config.get('host', '127.0.0.1')
+        port = web_config.get('port', 8888)
+
+        # Every schedule the API adds runs this task.
+        execution_log = JobExecutionLog(max_size=1000)
+        job_executor = JobExecutor(registry, execution_log=execution_log)
+        await scheduler.configure_task(JOB_EXECUTOR_TASK_ID, func=job_executor)
+
+        server = BackgroundHttpServer(
+            create_app(
+                scheduler=scheduler,
+                registry=registry,
+                job_executor=job_executor,
+                execution_log=execution_log,
+            ),
+            host,
+            port,
         )
-        
         await server.start()
-        logger.info("Tornado server started", host=host, port=port)
-        
+        logger.info("Web server started", host=server.host, port=server.port)
+
         return server
     
     async def start_local_handlers(self) -> LocalHandlerRegistry | None:
@@ -256,14 +286,26 @@ class ComponentManager:
         Returns:
             dict of component name -> instance
         """
+        unknown = set(self.config.get('components', {})) - KNOWN_COMPONENTS
+        if unknown:
+            raise ValueError(
+                f"Unknown components in the configuration: {sorted(unknown)}. "
+                f"Known: {sorted(KNOWN_COMPONENTS)}"
+            )
+
         logger.info("Starting components", mode=self.config.get('deployment', {}).get('mode', 'full'))
         
-        # Start in dependency order
-        self.components['scheduler'] = await self.start_scheduler()
-        self.components['local_handlers'] = await self.start_local_handlers()
-        self.components['remote_handlers'] = await self.start_remote_handlers()
-        self.components['zmq_client'] = await self.start_zmq_client()
-        self.components['tornado'] = await self.start_tornado()
+        # Start in dependency order. A component that cannot start takes the
+        # ones already started down with it, so nothing is left running.
+        try:
+            self.components['scheduler'] = await self.start_scheduler()
+            self.components['local_handlers'] = await self.start_local_handlers()
+            self.components['remote_handlers'] = await self.start_remote_handlers()
+            self.components['zmq_client'] = await self.start_zmq_client()
+            self.components['web_server'] = await self.start_web_server()
+        except BaseException:
+            await self.stop_all()
+            raise
         
         # Count enabled components
         enabled_count = sum(1 for comp in self.components.values() if comp is not None)
@@ -275,13 +317,13 @@ class ComponentManager:
         """Stop all running components in reverse order."""
         logger.info("Stopping all components")
         
-        # Stop Tornado first
-        if self.components.get('tornado'):
+        # Stop the web server first
+        if self.components.get('web_server'):
             try:
-                await self.components['tornado'].stop()
-                logger.info("Tornado stopped")
+                await self.components['web_server'].stop()
+                logger.info("Web server stopped")
             except Exception as e:
-                logger.error(f"Error stopping Tornado: {e}")
+                logger.error(f"Error stopping the web server: {e}")
         
         # Stop ZMQ client
         if self.components.get('zmq_client'):
@@ -381,9 +423,9 @@ def load_component_config(deployment: str = "default") -> dict:
             'mode': 'full'
         },
         'components': {
-            'tornado': {
+            'web_server': {
                 'enabled': True,
-                'host': '0.0.0.0',
+                'host': '127.0.0.1',
                 'port': 8888
             },
             'scheduler': {

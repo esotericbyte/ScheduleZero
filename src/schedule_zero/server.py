@@ -22,6 +22,7 @@ import uvicorn
 from apscheduler import AsyncScheduler
 from apscheduler.datastores.sqlalchemy import SQLAlchemyDataStore
 from apscheduler.executors.async_ import AsyncJobExecutor
+from fastapi import FastAPI
 from uvicorn.server import HANDLED_SIGNALS
 
 from .app_configuration import load_config
@@ -123,6 +124,45 @@ async def _serve_http(server: uvicorn.Server, http_socket: socket.socket, stop: 
 
     if not stop.is_set():
         raise RuntimeError("the HTTP server stopped without being asked to")
+
+
+class BackgroundHttpServer:
+    """The HTTP API served in a task, beside whatever else the loop is doing.
+
+    ``serve`` below awaits uvicorn itself and is what the server process
+    runs. This is for a program that starts the API as one component among
+    several on a loop it owns, as the component manager does. The process's
+    signal handlers are left alone here too.
+    """
+
+    def __init__(self, app: FastAPI, host: str, port: int) -> None:
+        self._socket = _bind_http(host, port)
+        # Port 0 asks the operating system for a free port; this is the one it gave.
+        self.host, self.port = self._socket.getsockname()[:2]
+        self._server = _Server(
+            uvicorn.Config(app, host=self.host, port=self.port, log_config=None)
+        )
+        self._task: asyncio.Task[None] | None = None
+
+    async def start(self) -> None:
+        """Serve, and return once uvicorn answers requests."""
+        self._task = asyncio.create_task(self._server.serve(sockets=[self._socket]))
+        while not self._server.started:
+            if self._task.done():
+                self._socket.close()
+                self._task.result()
+                raise StartupError("the HTTP server stopped while it was starting")
+            await asyncio.sleep(0.01)
+
+    async def stop(self) -> None:
+        """Let requests in flight finish, then stop serving."""
+        if self._task is None:
+            return
+        self._server.should_exit = True
+        try:
+            await self._task
+        finally:
+            self._socket.close()
 
 
 async def _close_handler_clients(registry: RegistryManager) -> None:

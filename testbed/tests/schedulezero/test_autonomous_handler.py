@@ -28,7 +28,7 @@ pytestmark = pytest.mark.anyio
 MEMORY_CONFIG = {
     "deployment": {"name": "testbed", "mode": "autonomous"},
     "components": {
-        "tornado": {"enabled": False},
+        "web_server": {"enabled": False},
         "scheduler": {"enabled": True, "datastore": {"type": "memory"}},
         "event_broker": {"enabled": False},
         "handlers": {"local": {"enabled": True, "modules": []}, "remote": {"enabled": False}},
