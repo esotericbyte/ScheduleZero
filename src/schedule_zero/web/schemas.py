@@ -231,24 +231,58 @@ class ScheduleRemovedResponse(BaseModel):
 
 # --- Executions (runs) --------------------------------------------------------
 
-ExecutionStatus = Literal["running", "success", "error", "retry"]
+ExecutionStatus = Literal["running", "success", "error", "retry", "abandoned"]
 
 
 class ExecutionRecord(BaseModel):
-    """One call of a handler method, as the in-memory execution log holds it."""
+    """One run of a handler method, as the in-memory execution log holds it."""
 
-    job_id: str
+    job_id: str = Field(
+        description="The schedule's id. Every run of one schedule carries the same one."
+    )
     handler_id: str
     method_name: str
-    started_at: datetime
-    completed_at: datetime | None
+    started_at: datetime = Field(description="When the server dispatched the run.")
+    completed_at: datetime | None = Field(
+        description="When the server learned how the run ended."
+    )
     duration_ms: float | None
-    status: ExecutionStatus
+    status: ExecutionStatus = Field(
+        description=(
+            "`retry` is a request that was not delivered and is being sent "
+            "again. `abandoned` is a run the server stopped waiting for; its "
+            "handler may still be working on it."
+        )
+    )
     result: Any
     error: str | None
-    attempt_number: int
+    attempt_number: int = Field(
+        description="Which attempt to deliver the request this is. A delivered request is not sent again."
+    )
     max_attempts: int
     params_summary: str | None
+    run_id: str | None = Field(
+        description=(
+            "The run's identity, sent with the request and returned in the "
+            "handler's completion report. A scheduled run carries "
+            "APScheduler's job id."
+        )
+    )
+    result_summary: str | None = Field(
+        description="The result as one line, cut short."
+    )
+    handler_started_at: datetime | None = Field(
+        description=(
+            "When the work began by the handler's clock, from its completion "
+            "report. Null for a handler that answers with the result."
+        )
+    )
+    handler_ended_at: datetime | None = Field(
+        description="When the work ended by the handler's clock."
+    )
+    reported_late: bool = Field(
+        description="The completion report arrived after the server had stopped waiting for it."
+    )
 
 
 class ExecutionListResponse(BaseModel):
@@ -272,7 +306,7 @@ class HandlerExecutionStats(BaseModel):
 class ExecutionStatsResponse(BaseModel):
     """Counts over the records in memory.
 
-    The last four fields are left out while the log is empty.
+    The last five fields are left out while the log is empty.
     """
 
     total_executions: int
@@ -281,6 +315,7 @@ class ExecutionStatsResponse(BaseModel):
     success_rate: float
     avg_duration_ms: float
     lifetime_executions: int | None = None
+    abandoned_count: int | None = None
     by_handler: dict[str, HandlerExecutionStats] | None = None
     buffer_size: int | None = None
     buffer_utilization: float | None = None

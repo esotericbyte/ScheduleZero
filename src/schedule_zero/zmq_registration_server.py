@@ -2,6 +2,9 @@
 ZeroMQ Registration and Status Server
 
 Handles handler registration, status reporting, and maintains the handler registry.
+It is also where a handler reports that a job has ended: ``report_completion``
+is the fourth message of this socket, and it is handed to the receiver the
+server was built with. There is no HTTP route for it.
 Uses asyncio with pyzmq, so it runs on the server's own event loop.
 No gevent, no monkey patching - just clean async Python.
 """
@@ -10,6 +13,7 @@ import json
 import zmq
 import zmq.asyncio
 
+from .dispatch_protocol import PROTOCOL_DIRECT, REPORT_COMPLETION
 from .logging_config import get_logger
 
 logger = get_logger(__name__, component="ZMQRegistrationServer")
@@ -18,7 +22,8 @@ logger = get_logger(__name__, component="ZMQRegistrationServer")
 class RegistrationService:
     """Service for handler registration and status reporting."""
     
-    def __init__(self, registry, registry_lock, registry_path, save_registry_callback):
+    def __init__(self, registry, registry_lock, registry_path, save_registry_callback,
+                 completion_receiver=None):
         """
         Initialize the registration service.
         
@@ -27,14 +32,28 @@ class RegistrationService:
             registry_lock: Threading lock for registry access
             registry_path: Path to registry YAML file
             save_registry_callback: Function to call to persist registry
+            completion_receiver: Called with the params of a
+                ``report_completion`` message; returns the reply. Without
+                one, completion reports are refused.
         """
         self.registry = registry
         self.registry_lock = registry_lock
         self.registry_path = registry_path
         self.save_registry_callback = save_registry_callback
+        self.completion_receiver = completion_receiver
     
-    def register(self, handler_id: str, address: str, methods: list) -> dict:
-        """Register a new handler or update existing handler information."""
+    def register(self, handler_id: str, address: str, methods: list,
+                 protocol: int = PROTOCOL_DIRECT) -> dict:
+        """Register a new handler or update existing handler information.
+
+        ``protocol`` is what the handler says of itself: whether it
+        acknowledges a job and reports its completion, or answers with the
+        result. A handler that says nothing answers with the result.
+        """
+        try:
+            protocol = int(protocol)
+        except (TypeError, ValueError):
+            protocol = PROTOCOL_DIRECT
         logger.debug("Registration request received", method="register", handler_id=handler_id)
         with self.registry_lock:
             if handler_id in self.registry:
@@ -49,6 +68,7 @@ class RegistrationService:
             self.registry[handler_id] = {
                 "address": address,
                 "methods": methods,
+                "protocol": protocol,
                 "client": None  # Will be created on-demand
             }
         
@@ -61,6 +81,7 @@ class RegistrationService:
             "address": address,
             "status": status,
             "methods": methods,
+            "protocol": protocol,
             "message": f"Handler '{handler_id}' {status} successfully"
         }
         logger.info("Registration successful", method="register", handler_id=handler_id, 
@@ -89,6 +110,14 @@ class RegistrationService:
     def ping(self) -> dict:
         """Health check endpoint."""
         return {"success": True, "message": "pong"}
+
+    def report_completion(self, params) -> dict:
+        """Take in a handler's report that a job has ended."""
+        if self.completion_receiver is None:
+            logger.warning("Completion report refused: nothing receives them here",
+                           method="report_completion")
+            return {"success": False, "error": "This server does not receive completion reports"}
+        return self.completion_receiver(params)
     
     def handle_request(self, request: dict) -> dict:
         """
@@ -110,7 +139,8 @@ class RegistrationService:
                 return self.register(
                     params.get("handler_id"),
                     params.get("address"),
-                    params.get("methods", [])
+                    params.get("methods", []),
+                    params.get("protocol", PROTOCOL_DIRECT)
                 )
             elif method == "report_status":
                 return self.report_status(
@@ -119,6 +149,8 @@ class RegistrationService:
                 )
             elif method == "ping":
                 return self.ping()
+            elif method == REPORT_COMPLETION:
+                return self.report_completion(params)
             else:
                 logger.warning(f"Unknown method: {method}", method="handle_request")
                 return {"success": False, "error": f"Unknown method: {method}"}
@@ -131,7 +163,8 @@ class RegistrationService:
 class ZMQRegistrationServer:
     """Manages the ZeroMQ registration server using asyncio."""
     
-    def __init__(self, address, registry, registry_lock, registry_path, save_registry_callback):
+    def __init__(self, address, registry, registry_lock, registry_path, save_registry_callback,
+                 completion_receiver=None):
         """
         Initialize the ZMQ registration server.
         
@@ -141,6 +174,8 @@ class ZMQRegistrationServer:
             registry_lock: Threading lock for registry access
             registry_path: Path to registry YAML file
             save_registry_callback: Function to persist registry
+            completion_receiver: Called with a completion report's params;
+                returns the reply (``JobExecutor.receive_completion``)
         """
         self.address = address
         self.registry = registry
@@ -148,7 +183,8 @@ class ZMQRegistrationServer:
         self.registry_path = registry_path
         self.save_registry_callback = save_registry_callback
         self.service = RegistrationService(
-            registry, registry_lock, registry_path, save_registry_callback
+            registry, registry_lock, registry_path, save_registry_callback,
+            completion_receiver=completion_receiver
         )
         self.context = None
         self.socket = None

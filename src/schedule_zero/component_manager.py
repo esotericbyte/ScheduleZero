@@ -19,10 +19,13 @@ from typing import Any
 from apscheduler import AsyncScheduler
 from apscheduler.datastores.sqlalchemy import SQLAlchemyDataStore
 from apscheduler.datastores.memory import MemoryDataStore
+from apscheduler.executors.subprocess import ProcessPoolJobExecutor
+from apscheduler.executors.thread import ThreadPoolJobExecutor
 
 from .zmq_event_broker import ZMQEventBroker
 from .local_handler_registry import LocalHandlerRegistry
 from .handler_registry import RegistryManager
+from .local_job_executor import LoopSafeJobExecutor
 from .logging_config import get_logger
 
 logger = get_logger(__name__, component="ComponentManager")
@@ -45,6 +48,8 @@ class ComponentManager:
         self.config = config
         self.components: dict[str, Any] = {}
         self._exit_stack = AsyncExitStack()
+        # The callable every schedule runs, once the web server has made it.
+        self._job_executor = None
     
     async def start_scheduler(self) -> AsyncScheduler | None:
         """Start APScheduler if enabled.
@@ -80,15 +85,26 @@ class ComponentManager:
         # Configure event broker
         event_broker = await self.start_event_broker()
         
+        # APScheduler's three executors under their own names, so a task that
+        # names one still finds it. The first is the default, and upstream's
+        # runs a synchronous function on the event loop; this one runs it in
+        # a worker thread.
+        job_executors = {
+            "async": LoopSafeJobExecutor(),
+            "threadpool": ThreadPoolJobExecutor(),
+            "processpool": ProcessPoolJobExecutor(),
+        }
+
         # Create scheduler
         if event_broker:
             scheduler = AsyncScheduler(
                 data_store=datastore,
-                event_broker=event_broker
+                event_broker=event_broker,
+                job_executors=job_executors
             )
         else:
             # Use default LocalEventBroker
-            scheduler = AsyncScheduler(data_store=datastore)
+            scheduler = AsyncScheduler(data_store=datastore, job_executors=job_executors)
         
         await self._exit_stack.enter_async_context(scheduler)
         
@@ -171,6 +187,7 @@ class ComponentManager:
 
         # Imported here so that a configuration without the web server does
         # not load the HTTP stack.
+        from .dispatch_settings import DispatchSettings
         from .job_execution_log import JobExecutionLog
         from .job_executor import JobExecutor
         from .server import BackgroundHttpServer
@@ -180,10 +197,25 @@ class ComponentManager:
         host = web_config.get('host', '127.0.0.1')
         port = web_config.get('port', 8888)
 
-        # Every schedule the API adds runs this task.
+        # Every schedule the API adds runs this task, up to max_running_jobs
+        # of them at once.
+        dispatch = DispatchSettings.from_config(self.config)
         execution_log = JobExecutionLog(max_size=1000)
-        job_executor = JobExecutor(registry, execution_log=execution_log)
-        await scheduler.configure_task(JOB_EXECUTOR_TASK_ID, func=job_executor)
+        # No registration socket is served here (see start_remote_handlers),
+        # so a handler has nowhere to report a completion to. Jobs are sent
+        # without a run identity and every handler answers with the result.
+        job_executor = JobExecutor(
+            registry,
+            execution_log=execution_log,
+            settings=dispatch,
+            receives_completions=False,
+        )
+        self._job_executor = job_executor
+        await scheduler.configure_task(
+            JOB_EXECUTOR_TASK_ID,
+            func=job_executor,
+            max_running_jobs=dispatch.max_running_jobs,
+        )
 
         server = BackgroundHttpServer(
             create_app(
@@ -332,6 +364,11 @@ class ComponentManager:
                 logger.info("ZMQ client closed")
             except Exception as e:
                 logger.error(f"Error closing ZMQ client: {e}")
+        
+        # Close the sockets of jobs still waiting on a handler
+        if self._job_executor is not None:
+            self._job_executor.close()
+            self._job_executor = None
         
         # Close remote handler connections
         if self.components.get('remote_handlers'):

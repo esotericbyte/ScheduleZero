@@ -372,9 +372,10 @@
         "type": "object"
       },
       "ExecutionRecord": {
-        "description": "One call of a handler method, as the in-memory execution log holds it.",
+        "description": "One run of a handler method, as the in-memory execution log holds it.",
         "properties": {
           "attempt_number": {
+            "description": "Which attempt to deliver the request this is. A delivered request is not sent again.",
             "title": "Attempt Number",
             "type": "integer"
           },
@@ -388,6 +389,7 @@
                 "type": "null"
               }
             ],
+            "description": "When the server learned how the run ended.",
             "title": "Completed At"
           },
           "duration_ms": {
@@ -412,11 +414,38 @@
             ],
             "title": "Error"
           },
+          "handler_ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the work ended by the handler's clock.",
+            "title": "Handler Ended At"
+          },
           "handler_id": {
             "title": "Handler Id",
             "type": "string"
           },
+          "handler_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the work began by the handler's clock, from its completion report. Null for a handler that answers with the result.",
+            "title": "Handler Started At"
+          },
           "job_id": {
+            "description": "The schedule's id. Every run of one schedule carries the same one.",
             "title": "Job Id",
             "type": "string"
           },
@@ -439,20 +468,52 @@
             ],
             "title": "Params Summary"
           },
+          "reported_late": {
+            "description": "The completion report arrived after the server had stopped waiting for it.",
+            "title": "Reported Late",
+            "type": "boolean"
+          },
           "result": {
             "title": "Result"
           },
+          "result_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The result as one line, cut short.",
+            "title": "Result Summary"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run's identity, sent with the request and returned in the handler's completion report. A scheduled run carries APScheduler's job id.",
+            "title": "Run Id"
+          },
           "started_at": {
+            "description": "When the server dispatched the run.",
             "format": "date-time",
             "title": "Started At",
             "type": "string"
           },
           "status": {
+            "description": "`retry` is a request that was not delivered and is being sent again. `abandoned` is a run the server stopped waiting for; its handler may still be working on it.",
             "enum": [
               "running",
               "success",
               "error",
-              "retry"
+              "retry",
+              "abandoned"
             ],
             "title": "Status",
             "type": "string"
@@ -470,14 +531,30 @@
           "error",
           "attempt_number",
           "max_attempts",
-          "params_summary"
+          "params_summary",
+          "run_id",
+          "result_summary",
+          "handler_started_at",
+          "handler_ended_at",
+          "reported_late"
         ],
         "title": "ExecutionRecord",
         "type": "object"
       },
       "ExecutionStatsResponse": {
-        "description": "Counts over the records in memory.\n\nThe last four fields are left out while the log is empty.",
+        "description": "Counts over the records in memory.\n\nThe last five fields are left out while the log is empty.",
         "properties": {
+          "abandoned_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abandoned Count"
+          },
           "avg_duration_ms": {
             "title": "Avg Duration Ms",
             "type": "number"
@@ -1173,7 +1250,8 @@
                     "running",
                     "success",
                     "error",
-                    "retry"
+                    "retry",
+                    "abandoned"
                   ],
                   "type": "string"
                 },

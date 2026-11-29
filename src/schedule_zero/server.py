@@ -21,7 +21,6 @@ from collections.abc import Iterator
 import uvicorn
 from apscheduler import AsyncScheduler
 from apscheduler.datastores.sqlalchemy import SQLAlchemyDataStore
-from apscheduler.executors.async_ import AsyncJobExecutor
 from fastapi import FastAPI
 from uvicorn.server import HANDLED_SIGNALS
 
@@ -31,9 +30,11 @@ from .deployment_config import (
     get_deployment_config,
     print_deployment_info,
 )
+from .dispatch_settings import DispatchSettings
 from .handler_registry import RegistryManager
 from .job_execution_log import JobExecutionLog
 from .job_executor import JobExecutor
+from .local_job_executor import LoopSafeJobExecutor
 from .logging_config import get_logger, setup_logging
 from .web.app import create_app
 from .web.dependencies import JOB_EXECUTOR_TASK_ID
@@ -168,12 +169,13 @@ class BackgroundHttpServer:
 async def _close_handler_clients(registry: RegistryManager) -> None:
     """Close the clients the registry holds for its handlers.
 
-    A job the scheduler cancelled on its way down has left its call to the
-    handler running in a worker thread, and a ZeroMQ socket closed under a
-    thread that is using it aborts the process. So the worker threads are
-    joined first, which takes no longer than the call's own timeout. The
-    clients are then closed here and not by ``registry.close_all_clients``,
-    which closes them in the pool that has just been shut down.
+    Jobs are not dispatched through these clients: each request has a socket
+    of its own on the event loop, which ``JobExecutor.close`` closes. These
+    are the blocking clients the registry hands to anything else. A ZeroMQ
+    socket closed under a thread that is using it aborts the process, so the
+    loop's worker threads are joined first. The clients are then closed here
+    and not by ``registry.close_all_clients``, which closes them in the pool
+    that has just been shut down.
     """
     await asyncio.get_running_loop().shutdown_default_executor()
     with registry.lock:
@@ -200,8 +202,20 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
     registry = RegistryManager()
     registry.load()
 
+    try:
+        dispatch = DispatchSettings.from_config(config)
+    except ValueError as exc:
+        raise StartupError(f"the dispatch settings are not usable: {exc}") from exc
+    logger.info(
+        "Dispatch settings",
+        method="serve",
+        max_running_jobs=dispatch.max_running_jobs,
+        delivery_timeout=dispatch.delivery_timeout,
+        max_job_duration=dispatch.max_job_duration,
+    )
+
     execution_log = JobExecutionLog(max_size=1000)
-    job_executor = JobExecutor(registry, execution_log=execution_log)
+    job_executor = JobExecutor(registry, execution_log=execution_log, settings=dispatch)
 
     db_url = os.environ.get("SCHEDULEZERO_DATABASE_URL", deployment.database_url)
     logger.info(f"Using database: {db_url}", method="serve")
@@ -211,7 +225,9 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
         raise StartupError(f"cannot create the data store: {exc}") from exc
     scheduler = AsyncScheduler(
         data_store=data_store,
-        job_executors={"default": AsyncJobExecutor()},
+        # A coroutine function is awaited on the loop; a synchronous one
+        # scheduled directly runs in a worker thread, never on the loop.
+        job_executors={"default": LoopSafeJobExecutor()},
     )
 
     registration_server = ZMQRegistrationServer(
@@ -220,6 +236,8 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
         registry_lock=registry.lock,
         registry_path=registry.registry_path,
         save_registry_callback=registry.save,
+        # Handlers report the end of a job on this socket.
+        completion_receiver=job_executor.receive_completion,
     )
 
     # Both ports are taken before the scheduler is started, so that a second
@@ -229,7 +247,13 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
         await _start_registration_server(registration_server)
 
         async with scheduler:
-            await scheduler.configure_task(JOB_EXECUTOR_TASK_ID, func=job_executor)
+            # Every schedule runs this one task, and APScheduler runs one job
+            # of a task at a time unless told otherwise.
+            await scheduler.configure_task(
+                JOB_EXECUTOR_TASK_ID,
+                func=job_executor,
+                max_running_jobs=dispatch.max_running_jobs,
+            )
             await scheduler.start_in_background()
             logger.info("APScheduler started with persistent data store", method="serve")
 
@@ -261,6 +285,7 @@ async def serve(deployment: DeploymentConfig, stop: asyncio.Event) -> None:
     finally:
         http_socket.close()
         await registration_server.stop()
+        job_executor.close()
         await _close_handler_clients(registry)
 
 

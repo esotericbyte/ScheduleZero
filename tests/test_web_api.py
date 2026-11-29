@@ -5,7 +5,7 @@ Every request goes through ``httpx.ASGITransport`` straight into the
 application: no port is bound and no process is started. The scheduler is a
 real APScheduler ``AsyncScheduler`` on its in-memory store, and the registry,
 the executor and the execution log are the server's own classes. Only the
-handler at the far end of ZeroMQ is replaced, by ``StubHandlerClient``.
+handler at the far end of ZeroMQ is replaced, by ``StubHandlerExchange``.
 """
 import asyncio
 import json
@@ -55,16 +55,27 @@ ROUTES = {
 }
 
 
-class StubHandlerClient:
-    """Stands where a ZMQClient would: answers a ping and a few methods."""
+class StubHandlerExchange:
+    """Stands where the socket to a handler would: answers a few methods.
 
-    def ping(self):
-        return "pong"
+    It answers each request with the result, as a handler that sends no
+    acknowledgement does, so no completion report is involved.
+    """
 
-    def call(self, method, params=None):
+    def __init__(self, address):
+        self.address = address
+
+    async def send(self, message):
+        self.request = message
+
+    async def receive(self):
+        method, params = self.request["method"], self.request["params"]
         if method == "fail":
             return {"success": False, "error": "boom"}
         return {"success": True, "method": method, "params": params}
+
+    def close(self):
+        pass
 
 
 @dataclass
@@ -83,7 +94,7 @@ async def running_api(tmp_path):
     registry.registry["alpha"] = {
         "address": LIVE_ADDRESS,
         "methods": ["echo", "fail"],
-        "client": StubHandlerClient(),
+        "client": None,
     }
     registry.registry["beta"] = {
         "address": DEAD_ADDRESS,
@@ -93,7 +104,11 @@ async def running_api(tmp_path):
     execution_log = JobExecutionLog(max_size=50)
     # One attempt and no backoff, so a failing job fails at once.
     job_executor = JobExecutor(
-        registry, execution_log=execution_log, max_retries=1, base_delay=0
+        registry,
+        execution_log=execution_log,
+        max_retries=1,
+        base_delay=0,
+        connect=StubHandlerExchange,
     )
 
     async with AsyncScheduler() as scheduler:
@@ -563,7 +578,8 @@ async def test_run_now_missing_field_is_422(tmp_path):
 EXECUTION_RECORD_FIELDS = {
     "job_id", "handler_id", "method_name", "started_at", "completed_at",
     "duration_ms", "status", "result", "error", "attempt_number", "max_attempts",
-    "params_summary",
+    "params_summary", "run_id", "result_summary", "handler_started_at",
+    "handler_ended_at", "reported_late",
 }
 
 
@@ -669,8 +685,8 @@ async def test_execution_stats(tmp_path):
     stats = response.json()
     assert set(stats) == {
         "total_executions", "lifetime_executions", "success_count", "error_count",
-        "success_rate", "avg_duration_ms", "by_handler", "buffer_size",
-        "buffer_utilization",
+        "abandoned_count", "success_rate", "avg_duration_ms", "by_handler",
+        "buffer_size", "buffer_utilization",
     }
     assert stats["total_executions"] == 3
     assert stats["lifetime_executions"] == 3

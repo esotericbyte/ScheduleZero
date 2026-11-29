@@ -4,11 +4,31 @@ Job Execution Log
 Captures job execution history for monitoring and analytics.
 Provides in-memory circular buffer with optional database persistence.
 """
+from __future__ import annotations
+
+import json
 from datetime import datetime, timezone
-from typing import Optional, Any
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from collections import deque
 from dataclasses import dataclass, asdict
 import threading
+
+if TYPE_CHECKING:
+    from .run_tracker import CompletionReport
+
+# The longest summary of a result the log keeps beside the result itself.
+RESULT_SUMMARY_LIMIT = 200
+
+
+def summarize_result(result: Any, limit: int = RESULT_SUMMARY_LIMIT) -> Optional[str]:
+    """One line saying what a handler returned, cut to ``limit`` characters."""
+    if result is None:
+        return None
+    try:
+        text = json.dumps(result, default=str, sort_keys=True)
+    except (TypeError, ValueError):
+        text = repr(result)
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
 @dataclass
@@ -20,27 +40,44 @@ class JobExecutionRecord:
     handler_id: str
     method_name: str
     
-    # Timing
+    # Timing, by the server's clock: when the run was dispatched and when
+    # the server learned how it ended.
     started_at: datetime
     completed_at: Optional[datetime] = None
     duration_ms: Optional[float] = None
     
     # Result
-    status: str = "running"  # running, success, error, timeout
+    # running, success, error, retry (a delivery failed and is tried again),
+    # abandoned (the server stopped waiting; the handler may still be working)
+    status: str = "running"
     result: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
     
     # Metadata
+    # Which delivery attempt this is, out of how many are allowed. A request
+    # that was delivered is not sent again, so a run is one call of the handler.
     attempt_number: int = 1
     max_attempts: int = 1
     params_summary: Optional[str] = None
+
+    # The run's identity: sent with the request and returned in the
+    # completion report. ``job_id`` is the schedule's and is shared by every
+    # run of that schedule.
+    run_id: Optional[str] = None
+    result_summary: Optional[str] = None
+    # When the work began and ended by the handler's clock, from its
+    # completion report. Empty for a handler that answers with the result.
+    handler_started_at: Optional[datetime] = None
+    handler_ended_at: Optional[datetime] = None
+    # The report arrived after the server had stopped waiting for it.
+    reported_late: bool = False
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary with ISO timestamps."""
         data = asdict(self)
-        data['started_at'] = self.started_at.isoformat()
-        if self.completed_at:
-            data['completed_at'] = self.completed_at.isoformat()
+        for name in ('started_at', 'completed_at', 'handler_started_at', 'handler_ended_at'):
+            if data[name] is not None:
+                data[name] = data[name].isoformat()
         return data
 
 
@@ -60,6 +97,8 @@ class JobExecutionLog:
         """
         self.max_size = max_size
         self._records = deque(maxlen=max_size)
+        # The records in the buffer that carry a run identity, by that identity.
+        self._by_run: Dict[str, JobExecutionRecord] = {}
         self._lock = threading.Lock()
         self._record_count = 0
     
@@ -70,7 +109,8 @@ class JobExecutionLog:
         method_name: str,
         attempt_number: int = 1,
         max_attempts: int = 1,
-        params: Optional[Dict] = None
+        params: Optional[Dict] = None,
+        run_id: Optional[str] = None
     ) -> JobExecutionRecord:
         """
         Record the start of a job execution.
@@ -82,6 +122,7 @@ class JobExecutionLog:
             attempt_number: Current attempt (for retries)
             max_attempts: Maximum attempts configured
             params: Job parameters (will be summarized)
+            run_id: The run's identity, by which its completion is recorded
         
         Returns:
             JobExecutionRecord that can be updated
@@ -111,14 +152,78 @@ class JobExecutionLog:
             started_at=datetime.now(timezone.utc),
             attempt_number=attempt_number,
             max_attempts=max_attempts,
-            params_summary=params_summary
+            params_summary=params_summary,
+            run_id=run_id
         )
         
         with self._lock:
+            if len(self._records) == self.max_size:
+                # The append below pushes the oldest record out of the buffer.
+                oldest = self._records[0]
+                if self._by_run.get(oldest.run_id) is oldest:
+                    del self._by_run[oldest.run_id]
             self._records.append(record)
+            if run_id is not None:
+                self._by_run[run_id] = record
             self._record_count += 1
         
         return record
+
+    def record_attempt(self, record: JobExecutionRecord, attempt_number: int):
+        """Mark the start of a delivery attempt of a run."""
+        record.attempt_number = attempt_number
+        record.status = "running"
+        record.completed_at = None
+        record.duration_ms = None
+        record.error = None
+
+    def record_completion(self, report: CompletionReport, late: bool = False) -> bool:
+        """Write how a run ended into its record.
+
+        This is the one write a completion makes, whether a handler reported
+        it or answered with the result directly. A store that keeps runs
+        durably replaces this function and nothing else.
+
+        Args:
+            report: The run's identity, outcome, result or error, and the
+                handler's own start and end times.
+            late: The server had already stopped waiting for this run.
+
+        Returns:
+            False when the log no longer holds a record of the run.
+        """
+        with self._lock:
+            record = self._by_run.get(report.run_id)
+            if record is None:
+                return False
+            error = None
+            if report.outcome != "success":
+                error = f"Handler returned error: {report.error}"
+            self._close(record, report.outcome, error)
+            record.result = report.result
+            record.result_summary = summarize_result(report.result)
+            record.handler_started_at = report.started_at
+            record.handler_ended_at = report.ended_at
+            record.reported_late = late
+        return True
+
+    def record_abandoned(self, record: JobExecutionRecord, reason: str):
+        """Mark a run the server has stopped waiting for.
+
+        The handler may still be working on it, and a report that arrives
+        later is still written, by ``record_completion``.
+        """
+        with self._lock:
+            self._close(record, "abandoned", reason)
+
+    @staticmethod
+    def _close(record: JobExecutionRecord, status: str, error: Optional[str]):
+        record.completed_at = datetime.now(timezone.utc)
+        record.duration_ms = (
+            (record.completed_at - record.started_at).total_seconds() * 1000
+        )
+        record.status = status
+        record.error = error
     
     def record_success(
         self,
@@ -138,6 +243,7 @@ class JobExecutionLog:
         )
         record.status = "success"
         record.result = result
+        record.result_summary = summarize_result(result)
     
     def record_error(
         self,
@@ -258,6 +364,7 @@ class JobExecutionLog:
         
         success_count = sum(1 for r in records if r.status == "success")
         error_count = sum(1 for r in records if r.status == "error")
+        abandoned_count = sum(1 for r in records if r.status == "abandoned")
         
         # Calculate average duration for completed jobs
         completed = [r for r in records if r.duration_ms is not None]
@@ -287,6 +394,7 @@ class JobExecutionLog:
             "lifetime_executions": self._record_count,
             "success_count": success_count,
             "error_count": error_count,
+            "abandoned_count": abandoned_count,
             "success_rate": (success_count / total) * 100 if total > 0 else 0.0,
             "avg_duration_ms": avg_duration,
             "by_handler": handler_stats,
@@ -298,3 +406,4 @@ class JobExecutionLog:
         """Clear all execution records."""
         with self._lock:
             self._records.clear()
+            self._by_run.clear()

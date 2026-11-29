@@ -43,7 +43,10 @@ class RegistryManager:
                         'methods': info['methods'],
                         'registered_at': info.get('registered_at', datetime.utcnow().isoformat()),
                         'last_updated': info.get('last_updated', datetime.utcnow().isoformat()),
-                        'status': info.get('status', 'unknown')
+                        'status': info.get('status', 'unknown'),
+                        # Whether the handler acknowledges jobs and reports
+                        # completions (2) or answers with the result (1).
+                        'protocol': info.get('protocol', 1)
                     }
                 
                 # Only create directory if path includes a directory component
@@ -76,6 +79,7 @@ class RegistryManager:
                             'registered_at': info.get('registered_at', datetime.utcnow().isoformat()),
                             'last_updated': info.get('last_updated', datetime.utcnow().isoformat()),
                             'status': info.get('status', 'unknown'),
+                            'protocol': info.get('protocol', 1),
                             'client': None  # Clients are created lazily
                         }
                     logger.info("Registry loaded", method="load", path=self.registry_path, 

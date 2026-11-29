@@ -1,11 +1,23 @@
 """
 ZeroMQ Client Utilities
 
-Provides simple ZMQ client wrapper for making RPC-style calls to handlers.
-No gevent, no monkey patching - just clean synchronous ZeroMQ with JSON messages.
+Two ways to talk to a handler, both JSON over a REQ socket.
+
+``ZMQClient`` is the blocking client: one socket kept open, used by a probe,
+a script or a test. A ZeroMQ socket must not be used by two threads at once,
+so the client holds a lock for the length of each call, and calls made from
+several threads take their turns.
+
+``HandlerExchange`` is what the server dispatches a job through: a socket of
+its own for every request, on the event loop, so no thread waits for a
+handler and no socket is ever shared.
 """
 import json
+import threading
+
 import zmq
+import zmq.asyncio
+
 from .logging_config import get_logger
 
 
@@ -29,28 +41,35 @@ class ZMQClient:
         self.context = zmq.Context()
         self.socket = None
         self._connected = False
+        # Held for a whole request and its reply. It is re-entrant because a
+        # call that fails recreates the socket, and that connects again.
+        self._lock = threading.RLock()
         self.logger = get_logger(__name__, component="ZMQClient", obj_id=address)
     
     def connect(self):
         """Establish connection to the remote handler."""
-        if self._connected:
-            return
-        
-        try:
-            self.socket = self.context.socket(zmq.REQ)
-            self.socket.setsockopt(zmq.RCVTIMEO, self.timeout)
-            self.socket.setsockopt(zmq.SNDTIMEO, self.timeout)
-            self.socket.setsockopt(zmq.LINGER, 1000)  # 1 second linger on close
-            self.socket.connect(self.address)
-            self._connected = True
-            self.logger.debug(f"Connected to {self.address}", method="connect")
-        except Exception as e:
-            self.logger.error(f"Failed to connect: {e}", method="connect", exc_info=True)
-            raise
+        with self._lock:
+            if self._connected:
+                return
+
+            try:
+                self.socket = self.context.socket(zmq.REQ)
+                self.socket.setsockopt(zmq.RCVTIMEO, self.timeout)
+                self.socket.setsockopt(zmq.SNDTIMEO, self.timeout)
+                self.socket.setsockopt(zmq.LINGER, 1000)  # 1 second linger on close
+                self.socket.connect(self.address)
+                self._connected = True
+                self.logger.debug(f"Connected to {self.address}", method="connect")
+            except Exception as e:
+                self.logger.error(f"Failed to connect: {e}", method="connect", exc_info=True)
+                raise
     
     def call(self, method: str, params: dict = None, auto_reconnect: bool = True) -> dict:
         """
         Make an RPC-style call to the remote handler.
+
+        Safe to call from several threads: each call holds the socket from
+        its request to its reply, so replies are never crossed.
         
         Args:
             method: Method name to call on the remote handler
@@ -65,6 +84,11 @@ class ZMQClient:
             TimeoutError: If request times out
             Exception: For other errors
         """
+        with self._lock:
+            return self._call(method, params, auto_reconnect)
+
+    def _call(self, method: str, params: dict | None, auto_reconnect: bool) -> dict:
+        """One request and its reply. The caller holds the lock."""
         if not self._connected:
             raise ConnectionError("Client not connected. Call connect() first.")
         
@@ -97,7 +121,7 @@ class ZMQClient:
                 self.logger.warning(f"Socket state error, recreating: {e}", method="call")
                 self._recreate_socket()
                 # Retry once without auto_reconnect to prevent infinite loop
-                return self.call(method, params, auto_reconnect=False)
+                return self._call(method, params, auto_reconnect=False)
             else:
                 self.logger.error(f"ZMQ error calling {method}: {e}", method="call", exc_info=True)
                 self._recreate_socket()
@@ -155,15 +179,16 @@ class ZMQClient:
     
     def close(self):
         """Close the ZMQ socket and cleanup resources."""
-        if self.socket:
-            try:
-                self.socket.close()
-                self.logger.debug(f"Closed socket", method="close")
-            except Exception as e:
-                self.logger.warning(f"Error closing socket: {e}", method="close")
-            finally:
-                self.socket = None
-                self._connected = False
+        with self._lock:
+            if self.socket:
+                try:
+                    self.socket.close()
+                    self.logger.debug(f"Closed socket", method="close")
+                except Exception as e:
+                    self.logger.warning(f"Error closing socket: {e}", method="close")
+                finally:
+                    self.socket = None
+                    self._connected = False
     
     def terminate(self):
         """Close socket and terminate ZMQ context. Call this for full cleanup."""
@@ -205,3 +230,52 @@ class ZMQClient:
                 self.context.term()
             except Exception:
                 pass
+
+
+class HandlerExchange:
+    """One request to a handler, and the replies to it, on the event loop.
+
+    Every exchange has a socket of its own, which is the simplest of the two
+    arrangements pyzmq allows for concurrent use: nothing is shared, so
+    nothing needs a lock, and a request that is given up on leaves no socket
+    behind in the wrong state. Timeouts are the caller's, with
+    ``asyncio.timeout``.
+    """
+
+    def __init__(self, context: zmq.asyncio.Context, address: str) -> None:
+        self.address = address
+        self._socket = context.socket(zmq.REQ)
+        # Nothing is kept for a handler after the exchange is closed.
+        self._socket.setsockopt(zmq.LINGER, 0)
+        # A request is queued only on a connection that has been made, so a
+        # send that completes has reached a handler that was listening, and a
+        # send that does not has reached nobody.
+        self._socket.setsockopt(zmq.IMMEDIATE, 1)
+        try:
+            self._socket.connect(address)
+        except zmq.ZMQError as exc:
+            self._socket.close(linger=0)
+            raise ConnectionError(f"cannot connect to {address}: {exc}") from exc
+
+    async def send(self, message: dict) -> None:
+        """Send the request. Returns once a connected handler has been given it."""
+        try:
+            await self._socket.send_string(json.dumps(message))
+        except zmq.ZMQError as exc:
+            raise ConnectionError(f"cannot send to {self.address}: {exc}") from exc
+
+    async def receive(self) -> object:
+        """Wait for the handler's reply.
+
+        Raises:
+            ConnectionError: the socket failed.
+            ValueError: the reply is not JSON.
+        """
+        try:
+            reply = await self._socket.recv_string()
+        except zmq.ZMQError as exc:
+            raise ConnectionError(f"cannot receive from {self.address}: {exc}") from exc
+        return json.loads(reply)
+
+    def close(self) -> None:
+        self._socket.close(linger=0)
