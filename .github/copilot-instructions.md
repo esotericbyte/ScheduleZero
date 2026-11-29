@@ -40,7 +40,7 @@
 - MUST use `async with scheduler:` context manager
 - Cannot call scheduler methods without the context manager
 - Database URL must be `sqlite+aiosqlite:///` for async support
-- Requires `AsyncJobExecutor()` configured
+- Requires `LoopSafeJobExecutor()` configured (`src/schedule_zero/local_job_executor.py`): APScheduler's own `AsyncJobExecutor()` runs a synchronous function on the event loop
 - Must call `await scheduler.start_in_background()` to actually process schedules
 
 ## Project Structure
