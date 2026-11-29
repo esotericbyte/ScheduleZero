@@ -50,7 +50,7 @@ with ZMQClient(address) as client:
 ## Testing
 Run `test_zmq_recovery.py` to verify socket recovery works:
 ```powershell
-poetry run python test_zmq_recovery.py
+uv run python test_zmq_recovery.py
 ```
 
 This test:

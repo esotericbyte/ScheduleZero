@@ -33,7 +33,7 @@ Tests are organized using pytest markers:
 
 ```powershell
 # Run all tests
-poetry run pytest
+uv run pytest
 
 # Run quick tests only (exclude slow)
 python run_tests.py quick
@@ -72,19 +72,19 @@ python run_tests.py all -m "zmq and not slow"
 
 ```powershell
 # Run all tests verbosely
-poetry run pytest -v
+uv run pytest -v
 
 # Run specific test class
-poetry run pytest tests/test_zmq_socket_recovery.py::TestZMQSocketRecovery
+uv run pytest tests/test_zmq_socket_recovery.py::TestZMQSocketRecovery
 
 # Run specific test method
-poetry run pytest tests/test_zmq_socket_recovery.py::TestZMQSocketRecovery::test_auto_reconnect_on_error
+uv run pytest tests/test_zmq_socket_recovery.py::TestZMQSocketRecovery::test_auto_reconnect_on_error
 
 # Run with markers
-poetry run pytest -m "unit and not slow"
+uv run pytest -m "unit and not slow"
 
 # Generate HTML coverage report
-poetry run pytest --cov=src/schedule_zero --cov-report=html
+uv run pytest --cov=src/schedule_zero --cov-report=html
 ```
 
 ## Test Suite Details
@@ -264,7 +264,7 @@ Regression tests ensure previously fixed bugs don't return:
 
 **Test**: `test_poetry_environment_usage()`
 
-**Verification**: Commands use "poetry run python".
+**Verification**: Commands use "uv run python".
 
 ### Rapid Start/Stop Cycles
 **Bug**: Rapid start/stop could cause PID file conflicts.
@@ -318,7 +318,7 @@ Target coverage by module:
 
 Generate coverage report:
 ```powershell
-poetry run pytest --cov=src/schedule_zero --cov-report=html
+uv run pytest --cov=src/schedule_zero --cov-report=html
 # Open htmlcov/index.html
 ```
 
@@ -328,13 +328,13 @@ poetry run pytest --cov=src/schedule_zero --cov-report=html
 All tests must pass for PR merge:
 ```powershell
 # Quick tests (fast feedback)
-poetry run pytest -m "not slow" --tb=short
+uv run pytest -m "not slow" --tb=short
 
 # Full test suite (before merge)
-poetry run pytest tests/
+uv run pytest tests/
 
 # With coverage (weekly)
-poetry run pytest --cov=src/schedule_zero --cov-fail-under=80
+uv run pytest --cov=src/schedule_zero --cov-fail-under=80
 ```
 
 ### Test Performance

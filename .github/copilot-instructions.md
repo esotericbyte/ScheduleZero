@@ -2,13 +2,13 @@
 
 ## Critical Rules
 
-### pyproject.toml - POETRY-MANAGED SECTIONS
-**NEVER MANUALLY EDIT POETRY-MANAGED SECTIONS OF pyproject.toml!**
-- Poetry-managed sections: `[project.dependencies]`, `[tool.poetry]`, `[build-system]`
-- **ONLY** use `poetry add` or `poetry remove` commands to change dependencies
-- **NEVER** directly edit the dependencies array or tool.poetry sections
+### pyproject.toml - UV-MANAGED SECTIONS
+**NEVER MANUALLY EDIT UV-MANAGED SECTIONS OF pyproject.toml!**
+- uv-managed sections: `[project.dependencies]`, `[dependency-groups]`, `[tool.uv.sources]`, `[build-system]`
+- **ONLY** use `uv add` or `uv remove` commands to change dependencies
+- **NEVER** directly edit the dependencies array or the dependency groups
 - Manual edits allowed ONLY in: `[tool.pytest.ini_options]`, `[project.scripts]`
-- If dependencies need changes: Use `poetry add package` or `poetry remove package`
+- If dependencies need changes: Use `uv add package` or `uv remove package`
 - LLM models tend to violate this rule - be vigilant!
 
 ### README.md
@@ -44,7 +44,7 @@
 - Must call `await scheduler.start_in_background()` to actually process schedules
 
 ## Project Structure
-- Python project using Poetry for dependency management
+- Python project using uv for dependency management, on free-threaded CPython 3.14 (`.python-version`)
 - ZeroMQ for handler communication
 - FastAPI served by uvicorn for web server
 - APScheduler 4.x for job scheduling

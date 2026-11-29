@@ -314,7 +314,7 @@ deployments/
 export SCHEDULEZERO_DEPLOYMENT=instance1
 export SCHEDULEZERO_BROKER_PUBLISH="tcp://0.0.0.0:5555"
 export SCHEDULEZERO_BROKER_SUBSCRIBE="tcp://localhost:5556"
-poetry run python scripts/server.py start
+uv run python scripts/server.py start
 ```
 
 ### Start Instance 2
@@ -323,7 +323,7 @@ poetry run python scripts/server.py start
 export SCHEDULEZERO_DEPLOYMENT=instance2
 export SCHEDULEZERO_BROKER_PUBLISH="tcp://0.0.0.0:5556"
 export SCHEDULEZERO_BROKER_SUBSCRIBE="tcp://localhost:5555"
-poetry run python scripts/server.py start
+uv run python scripts/server.py start
 ```
 
 ### Test Synchronization

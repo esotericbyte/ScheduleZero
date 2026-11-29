@@ -468,7 +468,7 @@ main#content {
 
 1. **Start Tornado server**
    ```bash
-   poetry run python -m schedule_zero.server
+   uv run python -m schedule_zero.server
    ```
 
 2. **Test portal config API**

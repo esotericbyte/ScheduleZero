@@ -107,7 +107,7 @@ git clone https://github.com/esotericbyte/ScheduleZero.git
 cd ScheduleZero
 
 # Using Poetry (recommended)
-poetry install
+uv sync
 
 # Or using pip
 pip install -r requirements.txt
@@ -130,7 +130,7 @@ version: "1.0.0"
 
 **Option 1: Quick Start (All-in-One)**
 ```bash
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 # Server starts on http://127.0.0.1:8888
 # API documentation at http://127.0.0.1:8888/docs
 ```
@@ -139,20 +139,20 @@ poetry run python -m schedule_zero.server
 
 **Terminal 1 - Start the Server:**
 ```bash
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 # Server starts on http://127.0.0.1:8888
 # ZMQ registration server on tcp://127.0.0.1:4242
 ```
 
 **Terminal 2 - Start a Handler:**
 ```bash
-poetry run python -m schedule_zero.handler_example
+uv run python -m schedule_zero.handler_example
 # Handler auto-registers and starts listening
 ```
 
 **Terminal 3 - Test the System:**
 ```bash
-poetry run python test_schedule.py
+uv run python test_schedule.py
 # Runs end-to-end tests
 ```
 
@@ -363,7 +363,7 @@ GET /api/health
 
 ```bash
 # Start server and handler in separate terminals, then:
-poetry run python test_schedule.py
+uv run python test_schedule.py
 
 # Expected output:
 # ✓ Handlers listed successfully

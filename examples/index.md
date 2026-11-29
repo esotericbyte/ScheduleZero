@@ -180,8 +180,8 @@ bot.run(TOKEN)
 # Install dependencies
 pip install discord.py pyyaml pyzmq requests
 
-# Or with poetry (in ScheduleZero project)
-poetry install
+# Or with uv (in ScheduleZero project)
+uv sync
 ```
 
 ### 2. Configure
@@ -201,11 +201,11 @@ Edit values:
 
 ```bash
 # In ScheduleZero project directory
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 
 # Or with specific deployment
 export SCHEDULEZERO_DEPLOYMENT=production
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 ```
 
 ### 4. Start Your Bot

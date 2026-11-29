@@ -96,7 +96,7 @@ pip install discord.py pyzmq pyyaml
 
 ```powershell
 # Terminal 1: Start server
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 ```
 
 ### 3. Create Discord Bot

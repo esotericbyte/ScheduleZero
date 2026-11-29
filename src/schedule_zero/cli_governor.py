@@ -611,7 +611,7 @@ class Governor:
         print(f"\nSummary: {running_count}/{total_count} processes running")
         
         if running_count < total_count:
-            print(f"\n💡 To fix: poetry run python governor.py ensure")
+            print(f"\n💡 To fix: uv run python governor.py ensure")
         
         print()
 
@@ -654,7 +654,7 @@ def main():
     # Server process
     gov.add_process(
         "server",
-        ["poetry", "run", "python", "-m", "schedule_zero.server"],
+        ["uv", "run", "python", "-m", "schedule_zero.server"],
         log_base / "server" / "server.log"
     )
     
@@ -664,7 +664,7 @@ def main():
         os.environ["DING_DONG_DEPLOY"] = "true"
         gov.add_process(
             "handler-dingdong",
-            ["poetry", "run", "python", "tests/ding_dong_handler.py"],
+            ["uv", "run", "python", "tests/ding_dong_handler.py"],
             log_base / "handlers" / "ding-dong-handler" / "process.log"
         )
     

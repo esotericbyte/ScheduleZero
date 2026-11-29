@@ -24,14 +24,14 @@ The handler supports **two modes** so you can run both simultaneously!
 - Port: 4246
 - Log dir: `ding_dong_logs_test/`
 - Use: Development and testing
-- Start: `poetry run python tests/ding_dong_handler.py`
+- Start: `uv run python tests/ding_dong_handler.py`
 
 ### DEPLOYMENT Mode
 - Handler ID: `ding-dong-handler`
 - Port: 4245
 - Log dir: `ding_dong_logs/`
 - Use: Long-term production clock
-- Start: `$env:DING_DONG_DEPLOY='true'; poetry run python tests/ding_dong_handler.py`
+- Start: `$env:DING_DONG_DEPLOY='true'; uv run python tests/ding_dong_handler.py`
 
 **You can run BOTH at the same time!** They use different ports and handler IDs.
 
@@ -47,53 +47,53 @@ The handler supports **two modes** so you can run both simultaneously!
 
 ### 1. Make sure the server is running:
 ```powershell
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 ```
 
 ### 2. Start the DingDongHandler (choose mode):
 
 **TEST MODE (development):**
 ```powershell
-poetry run python tests/ding_dong_handler.py
+uv run python tests/ding_dong_handler.py
 ```
 
 **DEPLOYMENT MODE (long-term clock):**
 ```powershell
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/ding_dong_handler.py
+uv run python tests/ding_dong_handler.py
 ```
 
 ### 3. Schedule 2 days of chimes (match the mode):
 
 **TEST MODE:**
 ```powershell
-poetry run python tests/schedule_ding_dongs.py
+uv run python tests/schedule_ding_dongs.py
 ```
 
 **DEPLOYMENT MODE:**
 ```powershell
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/schedule_ding_dongs.py
+uv run python tests/schedule_ding_dongs.py
 ```
 
 ### 4. Check status anytime:
 
 **TEST MODE:**
 ```powershell
-poetry run python tests/check_ding_dongs.py
+uv run python tests/check_ding_dongs.py
 ```
 
 **DEPLOYMENT MODE:**
 ```powershell
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/check_ding_dongs.py
+uv run python tests/check_ding_dongs.py
 ```
 
 ## Checking Status
 
 ### Quick status check:
 ```powershell
-poetry run python tests/check_ding_dongs.py
+uv run python tests/check_ding_dongs.py
 ```
 
 Shows:

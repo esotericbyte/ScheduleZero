@@ -734,7 +734,7 @@ async def test_a_scheduled_job_runs_and_is_logged(tmp_path):
 
 def test_committed_openapi_equals_a_fresh_export():
     assert COMMITTED_OPENAPI.read_text(encoding="utf-8") == render_openapi(), (
-        "openapi.json is stale: run `poetry run schedulezero openapi-export` "
+        "openapi.json is stale: run `uv run schedulezero openapi-export` "
         "and commit the result"
     )
 

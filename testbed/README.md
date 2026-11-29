@@ -1,6 +1,6 @@
 # ScheduleZero upstream test bed
 
-A separate Poetry project for testing the scheduler ScheduleZero is built on, APScheduler 4.x, and for running the ding-dong clock. It has its own `pyproject.toml`, its own lock file and its own virtual environment, and it changes nothing in the scheduler package beside it.
+A separate uv project for testing the scheduler ScheduleZero is built on, APScheduler 4.x, and for running the ding-dong clock. It has its own `pyproject.toml`, its own lock file and its own virtual environment, and it changes nothing in the scheduler package beside it.
 
 ## Contents
 
@@ -17,7 +17,7 @@ A separate Poetry project for testing the scheduler ScheduleZero is built on, AP
 
 The test bed needs things the scheduler must not ship: pytest, Typer, a YAML reader, a Lua runtime and nearly two megabytes of sound recordings. It also needs to move independently. The point of a test bed is to run the same checks against another APScheduler release, upstream's main branch or a fork, and that means changing one dependency and re-locking without touching the lock the scheduler is deployed from.
 
-So it is its own installable, `schedule-zero-testbed`, importing as `schedule_zero_testbed`, in `testbed/` at the repository root. Poetry 2.2.1, the version installed here, has no workspace command, so the link to the scheduler is a path dependency on the parent directory, held in a dependency group named `schedulezero`. The group is installed by default; leave it out and the environment holds APScheduler and the test bed and nothing of ScheduleZero.
+So it is its own installable, `schedule-zero-testbed`, importing as `schedule_zero_testbed`, in `testbed/` at the repository root. It is not a member of a uv workspace, because a workspace shares one lock file, and a different APScheduler here would then move the lock the scheduler is deployed from. The link to the scheduler is a path source on the parent directory, held in a dependency group named `schedulezero`. The group is installed by default; leave it out and the environment holds APScheduler and the test bed and nothing of ScheduleZero.
 
 ## 2 Install and run
 
@@ -25,25 +25,25 @@ Run everything from this directory.
 
 ```
 cd testbed
-poetry install
-poetry run pytest
+uv sync
+uv run pytest
 ```
 
-`poetry run pytest` starts nothing outside its own process: no ScheduleZero server, no handler process, no audio. The whole suite takes about a minute.
+`uv run pytest` starts nothing outside its own process: no ScheduleZero server, no handler process, no audio. The whole suite takes about a minute.
 
 To run only one tier:
 
 ```
-poetry run pytest -m upstream
-poetry run pytest -m testbed
-poetry run pytest -m schedulezero
+uv run pytest -m upstream
+uv run pytest -m testbed
+uv run pytest -m schedulezero
 ```
 
 For an environment with no ScheduleZero in it at all, install without the group. The `schedulezero` tier then skips itself.
 
 ```
-poetry sync --without schedulezero
-poetry run pytest
+uv sync --no-group schedulezero
+uv run pytest
 ```
 
 Every run prints the versions under test in the pytest header, for example `under test: apscheduler 4.0.0a6, anyio 4.16.0, schedule-zero 0.2.0`.
@@ -184,18 +184,18 @@ Rules run inside Python through lupa, in PUC Lua 5.4, as untrusted code. `lua_ru
 ## 6 The command line
 
 ```
-poetry run sz-testbed plan                      # the two-day plan, 192 events
-poetry run sz-testbed sounds                    # each sound file with its source and licence
-poetry run sz-testbed chime --hours 24 --window 3   # a simulated day in three seconds, silent
-poetry run sz-testbed chime --hours 48 --audio  # a real clock for two days, on APScheduler alone
-poetry run sz-testbed strike 3                  # strike three now, aloud: three strikes, 25.5 s
-poetry run sz-testbed strike 3 --pause 0.5      # the same with half a second of silence after each
-poetry run sz-testbed quarter 2                 # chime the half hour now, aloud
-poetry run sz-testbed serve                     # ZeroMQ handler for a running ScheduleZero server
-poetry run sz-testbed soundscape list           # the packaged soundscapes
-poetry run sz-testbed soundscape check my.yaml  # load a settings file and print what it defines
-poetry run sz-testbed soundscape plan --soundscape example_birds_whales_bells --date 2026-06-21 --hours 24
-poetry run sz-testbed strike 23 --soundscape example_birds_whales_bells   # aloud: 23 strikes and a whale
+uv run sz-testbed plan                      # the two-day plan, 192 events
+uv run sz-testbed sounds                    # each sound file with its source and licence
+uv run sz-testbed chime --hours 24 --window 3   # a simulated day in three seconds, silent
+uv run sz-testbed chime --hours 48 --audio  # a real clock for two days, on APScheduler alone
+uv run sz-testbed strike 3                  # strike three now, aloud: three strikes, 25.5 s
+uv run sz-testbed strike 3 --pause 0.5      # the same with half a second of silence after each
+uv run sz-testbed quarter 2                 # chime the half hour now, aloud
+uv run sz-testbed serve                     # ZeroMQ handler for a running ScheduleZero server
+uv run sz-testbed soundscape list           # the packaged soundscapes
+uv run sz-testbed soundscape check my.yaml  # load a settings file and print what it defines
+uv run sz-testbed soundscape plan --soundscape example_birds_whales_bells --date 2026-06-21 --hours 24
+uv run sz-testbed strike 23 --soundscape example_birds_whales_bells   # aloud: 23 strikes and a whale
 ```
 
 `soundscape plan` is a dry run. It plays nothing and prints the sounds each chime would play, one line per chime, with any rule failure under the chime it affected; it exits with 1 if there was one. `--date` is the first whole hour, a date or an ISO 8601 time, read as UTC when it has no offset.
@@ -219,13 +219,13 @@ Only CC0 and CC BY sounds may be added. A new file needs its row in `ATTRIBUTION
 
 ## 8 Testing a different APScheduler
 
-Change the one dependency with Poetry and run the suite again. Nothing in the scheduler package moves.
+Change the one dependency with uv and run the suite again. Nothing in the scheduler package moves.
 
 ```
-poetry add "apscheduler==4.0.0a6" --allow-prereleases
-poetry add "git+https://github.com/agronholm/apscheduler.git#master"
-poetry add --editable ../../apscheduler
-poetry run pytest -m upstream
+uv add "apscheduler==4.0.0a6"
+uv add "git+https://github.com/agronholm/apscheduler.git" --branch master
+uv add --editable ../../apscheduler
+uv run pytest -m upstream
 ```
 
 The `schedulezero` group resolves the scheduler's declared dependency ranges afresh rather than reading its lock file, so it can pick newer releases than the scheduler is deployed with. That is deliberate: it is how the test bed found that the scheduler needs `sqlalchemy[asyncio]` once SQLAlchemy 2.1 is installed.

@@ -71,7 +71,7 @@ fail_on_missing_portal: true  # Exit if portal_root doesn't exist
 
 ### ✅ With Valid Config
 ```bash
-$ poetry run python -m schedule_zero.server
+$ uv run python -m schedule_zero.server
 
 [INFO] Loaded portal config: ScheduleZero Default Portal v1.0.0
 [INFO] Portal root: /path/to/schedule-zero-islands/dist/portal1
@@ -85,7 +85,7 @@ $ poetry run python -m schedule_zero.server
 
 ### ❌ Without Config
 ```bash
-$ poetry run python -m schedule_zero.server
+$ uv run python -m schedule_zero.server
 
 [ERROR] Portal configuration not found: portal_config.yaml
 [ERROR] Create portal_config.yaml with required settings:
@@ -98,7 +98,7 @@ Process exited with code 1
 
 ### ❌ With Invalid Config
 ```bash
-$ poetry run python -m schedule_zero.server
+$ uv run python -m schedule_zero.server
 
 [ERROR] Missing required fields in portal_config.yaml: portal_root
 Process exited with code 1
@@ -106,7 +106,7 @@ Process exited with code 1
 
 ### ❌ With Missing Portal Root
 ```bash
-$ poetry run python -m schedule_zero.server
+$ uv run python -m schedule_zero.server
 
 [ERROR] Portal root does not exist: /nonexistent/path
 [ERROR] Set fail_on_missing_portal: false to allow missing portal during development
@@ -118,7 +118,7 @@ Process exited with code 1
 ### Environment Variable
 ```bash
 export SCHEDULEZERO_PORTAL_CONFIG=portal_config_portal2.yaml
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 ```
 
 ### Deployment-Specific
@@ -193,7 +193,7 @@ cp portal_config.yaml.example portal_config.yaml
 
 ### 5. Start Server
 ```bash
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 # Server validates config, loads portal, registers microsites
 ```
 
@@ -239,8 +239,8 @@ microsites: [...]                                     # REQUIRED
 
 3. **Test Configuration**
    ```bash
-   poetry run python sz_root_checker.py --default
-   poetry run python -m schedule_zero.server
+   uv run python sz_root_checker.py --default
+   uv run python -m schedule_zero.server
    ```
 
 4. **Create Additional Portals** (optional)

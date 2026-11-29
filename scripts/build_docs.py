@@ -16,7 +16,7 @@ from pathlib import Path
 def build_docs():
     """Build the documentation using mkdocs."""
     print("📚 Building documentation...")
-    result = subprocess.run(["poetry", "run", "mkdocs", "build"], capture_output=True, text=True)
+    result = subprocess.run(["uv", "run", "mkdocs", "build"], capture_output=True, text=True)
     
     if result.returncode == 0:
         print("✅ Documentation built successfully!")
@@ -34,7 +34,7 @@ def serve_docs():
     print("🌐 Serving documentation locally...")
     print("📍 http://127.0.0.1:8000")
     print("Press Ctrl+C to stop")
-    subprocess.run(["poetry", "run", "mkdocs", "serve"])
+    subprocess.run(["uv", "run", "mkdocs", "serve"])
 
 
 def clean_docs():

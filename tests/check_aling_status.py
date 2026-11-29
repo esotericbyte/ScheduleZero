@@ -185,19 +185,19 @@ Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 🎵 DingAling handler is ready for rapid testing!
 
 Quick commands:
-  • poetry run python tests/schedule_aling_tests.py  # Schedule tests
-  • poetry run python tests/check_aling_status.py   # Check status
-  • poetry run python tests/ding_aling_handler.py   # Start handler
+  • uv run python tests/schedule_aling_tests.py  # Schedule tests
+  • uv run python tests/check_aling_status.py   # Check status
+  • uv run python tests/ding_aling_handler.py   # Start handler
         """)
     else:
         print(f"""
 ❌ DingAling handler not available!
 
 To start the handler:
-  poetry run python tests/ding_aling_handler.py
+  uv run python tests/ding_aling_handler.py
 
 Make sure the clock server is running:
-  poetry run python governor.py start clock
+  uv run python governor.py start clock
         """)
 
 

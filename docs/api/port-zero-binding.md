@@ -119,7 +119,7 @@ You can still specify a port in config for compatibility, but it will be ignored
 **File:** `tests/test_port_zero_binding.py`
 
 ```bash
-poetry run python tests/test_port_zero_binding.py
+uv run python tests/test_port_zero_binding.py
 ```
 
 **Result:**

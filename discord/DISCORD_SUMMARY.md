@@ -120,7 +120,7 @@ pip install discord.py pyyaml pyzmq
 ### Step 2: Start ScheduleZero
 
 ```bash
-poetry run python -m schedule_zero.tornado_app_server
+uv run python -m schedule_zero.tornado_app_server
 ```
 
 ### Step 3: Create Bot

@@ -90,13 +90,13 @@
 
 ### Test ZMQ Socket Recovery
 ```powershell
-poetry run python test_zmq_recovery.py
+uv run python test_zmq_recovery.py
 ```
 Requires a handler running on port 4244. Tests socket closure and auto-recovery.
 
 ### Test Governor ABC
 ```powershell
-poetry run python test_governor_abc.py
+uv run python test_governor_abc.py
 ```
 Tests ProcessGovernor implementation: start, status, health check, metrics, stop.
 

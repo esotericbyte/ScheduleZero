@@ -72,7 +72,7 @@ mkdocs serve --dev-addr localhost:8001
 ### 3. View in ScheduleZero
 ```bash
 # Start ScheduleZero server
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 
 # Visit http://localhost:8888/docs/
 ```

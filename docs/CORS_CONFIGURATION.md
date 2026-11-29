@@ -192,7 +192,7 @@ has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is pres
 ### 1. Same-Origin (Production Setup)
 ```bash
 # Start server
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 
 # Visit http://localhost:8888
 # Everything should work - no CORS needed
@@ -201,7 +201,7 @@ poetry run python -m schedule_zero.server
 ### 2. Cross-Origin (Development Setup)
 ```bash
 # Terminal 1: Start Python backend
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 # → Listening on http://localhost:8888
 
 # Terminal 2: Start Vite dev server

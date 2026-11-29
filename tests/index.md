@@ -37,30 +37,30 @@ Comprehensive pytest suite that tests:
 
 1. **Install test dependencies:**
    ```bash
-   poetry add --group dev pytest requests
+   uv add --group dev pytest requests
    ```
 
 2. **Start the ScheduleZero server:**
    ```bash
-   poetry run python -m schedule_zero.server
+   uv run python -m schedule_zero.server
    ```
 
 3. **Start the test handler (in a separate terminal):**
    ```bash
-   poetry run python tests/test_handler.py
+   uv run python tests/test_handler.py
    ```
 
 ### Run Tests
 
 ```bash
 # Run all tests with verbose output
-poetry run pytest tests/test_scheduled_jobs.py -v
+uv run pytest tests/test_scheduled_jobs.py -v
 
 # Run a specific test
-poetry run pytest tests/test_scheduled_jobs.py::TestScheduledJobs::test_run_now_write_file -v
+uv run pytest tests/test_scheduled_jobs.py::TestScheduledJobs::test_run_now_write_file -v
 
 # Run with output displayed (helpful for debugging)
-poetry run pytest tests/test_scheduled_jobs.py -v -s
+uv run pytest tests/test_scheduled_jobs.py -v -s
 ```
 
 ## Test Output

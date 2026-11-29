@@ -230,7 +230,7 @@ rm schedulezero_jobs.db
 rm deployments/*/schedulezero_jobs.db
 
 # Run tests
-poetry run pytest tests/
+uv run pytest tests/
 
 # Commit fixes
 git add -A
@@ -386,9 +386,9 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v2
       - name: Install dependencies
-        run: poetry install
+        run: uv sync
       - name: Run tests
-        run: poetry run pytest tests/ -v --cov
+        run: uv run pytest tests/ -v --cov
       - name: Upload coverage
         uses: codecov/codecov-action@v2
 ```

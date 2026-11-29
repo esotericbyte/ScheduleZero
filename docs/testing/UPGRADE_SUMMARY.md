@@ -100,7 +100,7 @@ git cherry-pick <commit-hash>
 
 # Start testing
 rm schedulezero_jobs.db deployments/*/schedulezero_jobs.db
-poetry run pytest tests/ -v
+uv run pytest tests/ -v
 ```
 
 ## Critical Decisions Needed
@@ -174,7 +174,7 @@ rm schedulezero_jobs.db
 rm deployments/test/schedulezero_jobs.db
 
 # 3. Run simple test
-poetry run pytest tests/test_execution_logging.py -v
+uv run pytest tests/test_execution_logging.py -v
 
 # 4. Check results
 # If passes: Great! Move to next test

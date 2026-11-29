@@ -13,7 +13,7 @@ Features:
 Setup:
 1. Install dependencies: pip install discord.py pyyaml pyzmq
 2. Set DISCORD_TOKEN environment variable
-3. Start ScheduleZero server: poetry run python -m schedule_zero.tornado_app_server
+3. Start ScheduleZero server: uv run python -m schedule_zero.tornado_app_server
 4. Run this bot: python discord_bot_threaded_example.py
 
 Architecture:

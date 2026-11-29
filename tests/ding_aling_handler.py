@@ -10,10 +10,10 @@ Features:
 
 Usage:
     # Start handler (connects to clock deployment)
-    poetry run python tests/ding_aling_handler.py
+    uv run python tests/ding_aling_handler.py
     
     # Schedule some quick test alings
-    poetry run python tests/schedule_aling_tests.py
+    uv run python tests/schedule_aling_tests.py
 """
 import os
 import signal

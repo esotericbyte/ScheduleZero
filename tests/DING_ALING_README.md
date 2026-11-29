@@ -6,22 +6,22 @@ The **DingAling Handler** is a lightweight, rapid-feedback handler designed for 
 
 ### 1. Start the Clock Server (if not already running)
 ```powershell
-poetry run python governor.py start clock
+uv run python governor.py start clock
 ```
 
 ### 2. Start the DingAling Handler
 ```powershell
-poetry run python tests/ding_aling_handler.py
+uv run python tests/ding_aling_handler.py
 ```
 
 ### 3. Schedule Some Quick Tests
 ```powershell
-poetry run python tests/schedule_aling_tests.py
+uv run python tests/schedule_aling_tests.py
 ```
 
 ### 4. Check Status
 ```powershell
-poetry run python tests/check_aling_status.py
+uv run python tests/check_aling_status.py
 ```
 
 ## 🎯 Features
@@ -49,25 +49,25 @@ poetry run python tests/check_aling_status.py
 ### Basic Testing
 ```bash
 # Start handler
-poetry run python tests/ding_aling_handler.py
+uv run python tests/ding_aling_handler.py
 
 # In another terminal, schedule quick tests
-poetry run python tests/schedule_aling_tests.py
+uv run python tests/schedule_aling_tests.py
 # Choose option 1 for quick test
 
 # Check what's scheduled
-poetry run python tests/check_aling_status.py
+uv run python tests/check_aling_status.py
 ```
 
 ### Rapid Development Workflow
 ```bash
 # Schedule tests every 30 seconds for continuous feedback
-poetry run python tests/schedule_aling_tests.py
+uv run python tests/schedule_aling_tests.py
 # Choose option 2 for rapid iteration
 
 # Make code changes, tests will keep running automatically
 # Check status anytime with:
-poetry run python tests/check_aling_status.py
+uv run python tests/check_aling_status.py
 ```
 
 ### API Usage
@@ -137,16 +137,16 @@ Perfect for rapid development where you need **fast feedback loops**! 🚀
 
 ```bash
 # Terminal 1: Start clock server
-$ poetry run python governor.py start clock
+$ uv run python governor.py start clock
 ✅ Clock server starting...
 
 # Terminal 2: Start DingAling handler  
-$ poetry run python tests/ding_aling_handler.py
+$ uv run python tests/ding_aling_handler.py
 🚀 DingAling Handler Starting!
 🎵 DingAling handler is ready for rapid testing!
 
 # Terminal 3: Schedule rapid tests
-$ poetry run python tests/schedule_aling_tests.py
+$ uv run python tests/schedule_aling_tests.py
 Select test pattern (1-4): 2
 ⚡ Scheduling rapid iteration tests...
 ✅ Test  1: quick_aling      at 14:30:05

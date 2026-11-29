@@ -49,7 +49,7 @@ pyzmq = "^26.0.0"
 
 **4. Install dependencies:**
 ```powershell
-poetry install
+uv sync
 ```
 
 ### Option 2: Separate Branch (Alternative)
@@ -61,8 +61,8 @@ poetry install
 git checkout -b dev/apscheduler-fork
 
 # Update pyproject.toml (same as above)
-poetry lock --no-update
-poetry install
+uv lock
+uv sync
 
 # Switch back to stable when needed
 git checkout feature/fe-htmx-and-vuetify
@@ -122,7 +122,7 @@ apscheduler = {path = "../apscheduler", develop = true}
 **Install:**
 ```powershell
 cd C:\Users\johnl\windev\schedulezero-apscheduler-dev
-poetry install
+uv sync
 ```
 
 ## Directory Structure
@@ -169,8 +169,8 @@ git checkout -b feature/zmq-replication
 
 # Test in ScheduleZero
 cd ../schedulezero-apscheduler-dev
-poetry install  # Picks up APScheduler changes
-poetry run python -m schedule_zero.tornado_app_server
+uv sync  # Picks up APScheduler changes
+uv run python -m schedule_zero.tornado_app_server
 
 # If tests pass, push to your fork
 cd ../apscheduler
@@ -228,13 +228,13 @@ apscheduler = {git = "https://github.com/YOUR_USERNAME/apscheduler.git", branch 
 cd C:\Users\johnl\windev\schedulezero-apscheduler-dev
 
 # Run temporal resolution tests
-poetry run pytest tests/apscheduler_testbed/test_temporal_resolution.py
+uv run pytest tests/apscheduler_testbed/test_temporal_resolution.py
 
 # Run schedule storm tests
-poetry run pytest tests/apscheduler_testbed/test_schedule_storms.py
+uv run pytest tests/apscheduler_testbed/test_schedule_storms.py
 
 # Run all test bed scenarios
-poetry run python tests/apscheduler_testbed/runner.py
+uv run python tests/apscheduler_testbed/runner.py
 ```
 
 **2. Compare results with stable:**
@@ -242,7 +242,7 @@ poetry run python tests/apscheduler_testbed/runner.py
 cd C:\Users\johnl\windev\schedule-zero
 
 # Run same tests against PyPI APScheduler
-poetry run pytest tests/apscheduler_testbed/
+uv run pytest tests/apscheduler_testbed/
 ```
 
 **3. Document findings:**
@@ -320,6 +320,6 @@ When you're ready to set up fork development:
 2. Fork APScheduler repo (if not already done)
 3. Clone to new directory
 4. Update pyproject.toml
-5. Run `poetry install`
+5. Run `uv sync`
 6. Verify separate instances work
 7. Start testing APScheduler edge cases

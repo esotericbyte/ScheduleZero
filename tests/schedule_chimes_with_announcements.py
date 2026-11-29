@@ -83,7 +83,7 @@ def main():
                 print(f"❌ Handler '{HANDLER_ID}' not registered!")
                 print("Please start the handler first:")
                 print(f"  $env:DING_DONG_DEPLOY='{str(DEPLOYMENT_MODE).lower()}'")
-                print(f"  poetry run python tests/ding_dong_handler.py")
+                print(f"  uv run python tests/ding_dong_handler.py")
                 sys.exit(1)
         else:
             print(f"❌ Cannot connect to server at {API_BASE}")
@@ -145,7 +145,7 @@ def main():
     print("  🗣️  Announce the time and date every hour (via text-to-speech)")
     print()
     print("Note: Install pyttsx3 for time announcements to work:")
-    print("  poetry add pyttsx3")
+    print("  uv sync --group tts")
     print()
 
 

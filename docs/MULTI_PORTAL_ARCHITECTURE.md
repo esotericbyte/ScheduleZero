@@ -299,7 +299,7 @@ export default defineConfig({
 ### Start with Portal 1 (Default)
 ```bash
 cd schedule-zero
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 # Uses portal_config.yaml (points to portal1)
 ```
 
@@ -307,7 +307,7 @@ poetry run python -m schedule_zero.server
 ```bash
 cd schedule-zero
 export SCHEDULEZERO_PORTAL_CONFIG=portal_config_portal2.yaml
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 # Uses portal2 configuration
 ```
 
@@ -315,8 +315,8 @@ poetry run python -m schedule_zero.server
 ```bash
 # deployments/production/portal_config.yaml → portal1
 # deployments/ops/portal_config.yaml → portal2
-poetry run python -m schedule_zero.server --deployment production
-poetry run python -m schedule_zero.server --deployment ops
+uv run python -m schedule_zero.server --deployment production
+uv run python -m schedule_zero.server --deployment ops
 ```
 
 ## Benefits of Multi-Portal Architecture
@@ -351,7 +351,7 @@ poetry run python -m schedule_zero.server --deployment ops
    
    cd ../schedule-zero
    export SCHEDULEZERO_PORTAL_CONFIG=portal_config_portal3.yaml
-   poetry run python -m schedule_zero.server
+   uv run python -m schedule_zero.server
    ```
 
 This architecture gives you maximum flexibility while maintaining clean separation between frontend (Vite/islands) and backend (Python/Tornado).

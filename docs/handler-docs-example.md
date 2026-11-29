@@ -268,7 +268,7 @@ git clone <handler-repo>
 cd schdulezero-handlers-python
 
 # Install dependencies
-poetry install
+uv sync
 
 # Write documentation
 vim docs/api/my-new-handler.md
@@ -301,7 +301,7 @@ vim schedule-zero/portal_config.yaml
 ./scripts/build-docs.sh
 
 # Start portal
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 
 # Navigate to http://localhost:8888
 # Click "Elixir Handlers" in nav → opens docs in new tab

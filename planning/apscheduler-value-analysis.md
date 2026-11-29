@@ -141,7 +141,7 @@ await asyncio.Event().wait()  # Keep running
 
 ### Maintenance Burden
 **With APScheduler:**
-- Update dependency: `poetry update apscheduler`
+- Update dependency: `uv lock --upgrade-package apscheduler`
 - Track breaking changes in v4 releases
 - ~10 hours/year maintenance
 

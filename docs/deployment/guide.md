@@ -40,16 +40,16 @@ The governor process supervises both the server and handlers, automatically rest
 
 ```powershell
 # Start a deployment with its handlers
-poetry run python governor.py start clock
+uv run python governor.py start clock
 
 # Check status
-poetry run python governor.py status clock
+uv run python governor.py status clock
 
 # Stop everything
-poetry run python governor.py stop clock
+uv run python governor.py stop clock
 
 # Restart everything
-poetry run python governor.py restart clock
+uv run python governor.py restart clock
 ```
 
 ### Manual Start (Development Only)
@@ -59,11 +59,11 @@ For development debugging, you can start components individually:
 ```powershell
 # Start server only
 $env:SCHEDULEZERO_DEPLOYMENT='clock'
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 
 # In another terminal, start handler manually
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/ding_dong_handler.py
+uv run python tests/ding_dong_handler.py
 ```
 
 ## Running Multiple Deployments Simultaneously
@@ -74,10 +74,10 @@ poetry run python tests/ding_dong_handler.py
 
 ```powershell
 # Terminal 1 - Start clock deployment
-poetry run python governor.py start clock
+uv run python governor.py start clock
 
 # Terminal 2 - Start default deployment  
-poetry run python governor.py start default
+uv run python governor.py start default
 ```
 
 Now you have:
@@ -96,11 +96,11 @@ Once the governor is running, you can schedule jobs for any registered handler:
 ```powershell
 # Schedule DingDong chimes (connects to clock deployment)
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/schedule_ding_dongs.py
+uv run python tests/schedule_ding_dongs.py
 
 # Check status
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/check_ding_dongs.py
+uv run python tests/check_ding_dongs.py
 ```
 
 ### Manual Handler Start (Development Only)
@@ -109,11 +109,11 @@ For debugging, you can start handlers manually:
 
 ```powershell
 # Start handler in TEST mode (connects to default deployment)
-poetry run python tests/ding_dong_handler.py
+uv run python tests/ding_dong_handler.py
 
 # Start handler in DEPLOY mode (connects to clock deployment)
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/ding_dong_handler.py
+uv run python tests/ding_dong_handler.py
 ```
 
 ## Environment Variable Overrides
@@ -127,7 +127,7 @@ $env:SCHEDULEZERO_ZMQ_PORT='5555'       # Override ZMQ port
 $env:SCHEDULEZERO_LOG_FILE='custom.log' # Custom log file
 $env:LOG_LEVEL='DEBUG'                   # Change log level
 
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 ```
 
 ## Benefits
@@ -190,23 +190,23 @@ sqlite3 deployments/production/schedulezero_jobs.db "SELECT * FROM schedules"
 
 1. **Start clock deployment (server + handlers supervised):**
 ```powershell
-poetry run python governor.py start clock
+uv run python governor.py start clock
 ```
 
 2. **Schedule 2 days of chimes:**
 ```powershell
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/schedule_ding_dongs.py
+uv run python tests/schedule_ding_dongs.py
 ```
 
 3. **Check status anytime:**
 ```powershell
 # Check processes
-poetry run python governor.py status clock
+uv run python governor.py status clock
 
 # Check scheduled jobs
 $env:DING_DONG_DEPLOY='true'
-poetry run python tests/check_ding_dongs.py
+uv run python tests/check_ding_dongs.py
 
 # View web UI
 # Open http://127.0.0.1:8889
@@ -219,14 +219,14 @@ Get-Content deployments/clock/logs/handlers/ding-dong/handler.log -Wait
 
 5. **Meanwhile, you can start other deployments too!**
 ```powershell
-poetry run python governor.py start default
+uv run python governor.py start default
 ```
 
 ## Troubleshooting
 
 ### Check Process Status
 ```powershell
-poetry run python governor.py status clock
+uv run python governor.py status clock
 ```
 
 ### View Process IDs
@@ -238,7 +238,7 @@ cat deployments/clock/pids/ding-dong.pid
 ### Manual Cleanup (if governor fails)
 ```powershell
 # Stop all processes
-poetry run python governor.py stop clock
+uv run python governor.py stop clock
 
 # If that fails, check PIDs and stop manually
 $serverPid = Get-Content deployments/clock/pids/server.pid
@@ -256,9 +256,9 @@ netstat -an | Select-String "8889|4243"
 
 ### ZMQ Socket Issues
 If you see "Operation cannot be accomplished in current state" errors:
-1. Stop the deployment: `poetry run python governor.py stop clock`
+1. Stop the deployment: `uv run python governor.py stop clock`
 2. Wait 5 seconds for sockets to close
-3. Restart: `poetry run python governor.py start clock`
+3. Restart: `uv run python governor.py start clock`
 
 ## Summary
 

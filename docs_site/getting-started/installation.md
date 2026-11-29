@@ -3,9 +3,9 @@
 ## Requirements
 
 - Python 3.12+
-- Poetry (for dependency management)
+- uv (for dependency management)
 
-## Install with Poetry
+## Install with uv
 
 ```bash
 # Clone repository
@@ -13,10 +13,10 @@ git clone https://github.com/esotericbyte/ScheduleZero.git
 cd ScheduleZero
 
 # Install dependencies
-poetry install
+uv sync
 
 # Start server
-poetry run python -m schedule_zero.server
+uv run python -m schedule_zero.server
 ```
 
 ## Verify Installation

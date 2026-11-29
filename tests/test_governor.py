@@ -50,18 +50,18 @@ This script tests the enhanced governor with:
     
     # Test commands in sequence
     tests = [
-        ("poetry run python governor.py status", "Check initial status"),
-        ("poetry run python governor.py start-server", "Start server only"),
-        ("poetry run python governor.py status", "Check server status"),
-        ("poetry run python governor.py start-server", "Start server again (should be idempotent)"),
-        ("poetry run python governor.py start-handlers", "Start handlers (server dependency check)"),
-        ("poetry run python governor.py status", "Check all processes status"),
-        ("poetry run python governor.py ensure", "Health check and ensure all running"),
-        ("poetry run python governor.py stop server", "Stop just the server"),
-        ("poetry run python governor.py status", "Check status after stopping server"),
-        ("poetry run python governor.py ensure", "Auto-fix (should restart server)"),
-        ("poetry run python governor.py status", "Final status check"),
-        ("poetry run python governor.py stop", "Stop all processes")
+        ("uv run python governor.py status", "Check initial status"),
+        ("uv run python governor.py start-server", "Start server only"),
+        ("uv run python governor.py status", "Check server status"),
+        ("uv run python governor.py start-server", "Start server again (should be idempotent)"),
+        ("uv run python governor.py start-handlers", "Start handlers (server dependency check)"),
+        ("uv run python governor.py status", "Check all processes status"),
+        ("uv run python governor.py ensure", "Health check and ensure all running"),
+        ("uv run python governor.py stop server", "Stop just the server"),
+        ("uv run python governor.py status", "Check status after stopping server"),
+        ("uv run python governor.py ensure", "Auto-fix (should restart server)"),
+        ("uv run python governor.py status", "Final status check"),
+        ("uv run python governor.py stop", "Stop all processes")
     ]
     
     success_count = 0
@@ -88,23 +88,23 @@ This script tests the enhanced governor with:
 📋 Available Governor Commands:
   
   Basic Operations:
-    poetry run python governor.py start          # Start all processes  
-    poetry run python governor.py stop           # Stop all processes
-    poetry run python governor.py restart        # Restart all processes
-    poetry run python governor.py status         # Show process status
+    uv run python governor.py start          # Start all processes  
+    uv run python governor.py stop           # Stop all processes
+    uv run python governor.py restart        # Restart all processes
+    uv run python governor.py status         # Show process status
     
   Individual Process Control:
-    poetry run python governor.py start server   # Start just server
-    poetry run python governor.py stop server    # Stop just server  
-    poetry run python governor.py restart server # Restart just server
+    uv run python governor.py start server   # Start just server
+    uv run python governor.py stop server    # Stop just server  
+    uv run python governor.py restart server # Restart just server
     
   Smart Operations:
-    poetry run python governor.py start-server   # Convenience: start server
-    poetry run python governor.py start-handlers # Start handlers (auto-starts server if needed)
-    poetry run python governor.py ensure         # Health check and auto-fix
+    uv run python governor.py start-server   # Convenience: start server
+    uv run python governor.py start-handlers # Start handlers (auto-starts server if needed)
+    uv run python governor.py ensure         # Health check and auto-fix
     
   Monitoring:
-    poetry run python governor.py start          # Starts with continuous monitoring
+    uv run python governor.py start          # Starts with continuous monitoring
     
 🎯 Key Features:
   ✅ All operations are idempotent (safe to run multiple times)

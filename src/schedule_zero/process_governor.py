@@ -238,7 +238,7 @@ class ProcessGovernor(GovernorBase):
     def _start_server(self) -> bool:
         """Start the ScheduleZero server process."""
         command = [
-            "poetry", "run", "python", "-m",
+            "uv", "run", "python", "-m",
             "src.schedule_zero.server",
             "--deployment", self.deployment
         ]
@@ -300,7 +300,7 @@ class ProcessGovernor(GovernorBase):
             return False
         
         command = [
-            "poetry", "run", "python", "-m",
+            "uv", "run", "python", "-m",
             "src.schedule_zero.zmq_handler_base",
             "--handler-id", config.handler_id,
             "--module", config.module_path,

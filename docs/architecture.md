@@ -377,7 +377,7 @@ pnpm run build                  # Build components
 pnpm run deploy                 # Copy to Python project
 
 # In schedule-zero/
-poetry run python -m schedule_zero.server  # Start Tornado
+uv run python -m schedule_zero.server  # Start Tornado
 ```
 
 ### Build Process Details

@@ -103,7 +103,7 @@ server_address: "tcp://127.0.0.1:4242"
 
 ```bash
 # Terminal 1: Start ScheduleZero server
-poetry run python -m schedule_zero.tornado_app_server
+uv run python -m schedule_zero.tornado_app_server
 
 # Terminal 2: Start Discord bot
 python bot.py

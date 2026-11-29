@@ -362,7 +362,7 @@ autorestart=true
 
 ```bash
 # Handler Machine 1
-poetry run python governor.py start --deployment=production-west
+uv run python governor.py start --deployment=production-west
   → Manages: discord-handler, webhook-handler
   → PID tracking, auto-restart, signal handling
   → Exposes status API (optional)

@@ -73,11 +73,11 @@ ScheduleZero is a powerful, flexible job scheduling system designed for modern d
 git clone https://github.com/esotericbyte/ScheduleZero.git
 cd ScheduleZero
 
-# Install with Poetry
-poetry install
+# Install with uv
+uv sync
 
 # Start the server (default deployment)
-poetry run python start_all.py
+uv run python start_all.py
 ```
 
 ### Schedule Your First Job

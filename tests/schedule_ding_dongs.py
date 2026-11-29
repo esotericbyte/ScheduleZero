@@ -172,15 +172,15 @@ def check_handler_status():
             print("Please start the handler first:")
             if DEPLOYMENT_MODE:
                 print("  $env:DING_DONG_DEPLOY='true'")
-                print("  poetry run python tests/ding_dong_handler.py")
+                print("  uv run python tests/ding_dong_handler.py")
             else:
-                print("  poetry run python tests/ding_dong_handler.py")
+                print("  uv run python tests/ding_dong_handler.py")
             return False
     except Exception as e:
         print(f"❌ Cannot connect to server: {e}")
         print()
         print("Please start the server first:")
-        print("  poetry run python -m schedule_zero.server")
+        print("  uv run python -m schedule_zero.server")
         return False
 
 
