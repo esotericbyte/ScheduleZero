@@ -2,7 +2,7 @@
 ZeroMQ Registration and Status Server
 
 Handles handler registration, status reporting, and maintains the handler registry.
-Uses asyncio with pyzmq for clean integration with Tornado's event loop.
+Uses asyncio with pyzmq, so it runs on the server's own event loop.
 No gevent, no monkey patching - just clean async Python.
 """
 import asyncio

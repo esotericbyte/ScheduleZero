@@ -310,7 +310,7 @@ def close_all_clients():
 
 
 class RegistrationService:
-    """zerorpc service exposed by the main server for handlers to register/update."""
+    """Service exposed by the main server for handlers to register/update."""
     
     def register_handler(self, handler_id: str, address: str, methods: list[str]) -> bool:
         """Register or update a remote job handler and persist the registry.

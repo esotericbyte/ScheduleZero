@@ -12,13 +12,6 @@ README_FILE_PATH = "README.md"
 REGISTRY_FILE_PATH = "handler_registry.yaml"
 DATABASE_URL = "sqlite+aiosqlite:///schedulezero_jobs.db"
 
-# Network Configuration (Defaults to localhost)
-TORNADO_ADDRESS = os.environ.get("SCHEDULEZERO_TORNADO_ADDR", "127.0.0.1")
-TORNADO_PORT = int(os.environ.get("SCHEDULEZERO_TORNADO_PORT", 8888))
-ZRPC_SERVER_HOST = os.environ.get("SCHEDULEZERO_ZRPC_HOST", "127.0.0.1")
-ZRPC_SERVER_PORT = int(os.environ.get("SCHEDULEZERO_ZRPC_PORT", 4242))
-ZRPC_SERVER_ADDRESS = f"tcp://{ZRPC_SERVER_HOST}:{ZRPC_SERVER_PORT}"
-
 # RPC Client Configuration
 HEARTBEAT_INTERVAL = 5
 RPC_TIMEOUT = 10

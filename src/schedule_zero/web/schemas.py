@@ -5,8 +5,8 @@ exported from them (``schedulezero openapi-export``) and committed as
 ``openapi.json``; frontend types are generated from that file and are never
 written by hand.
 
-The shapes are the ones the Tornado handlers under ``schedule_zero.api``
-answer with today, so a client of either server reads the same JSON.
+The shapes are the ones the server this API replaced answered with, so a
+client written against that server reads the same JSON.
 """
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self

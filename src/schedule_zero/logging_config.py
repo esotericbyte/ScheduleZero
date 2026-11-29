@@ -179,7 +179,6 @@ def setup_logging(
     
     # Reduce noise from noisy libraries
     logging.getLogger("urllib3").setLevel(logging.WARNING)
-    logging.getLogger("tornado.access").setLevel(logging.WARNING)
     
     root_logger.info(f"Logging initialized at {level} level")
     if log_file:
