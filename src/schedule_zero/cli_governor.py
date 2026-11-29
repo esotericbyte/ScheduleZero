@@ -620,14 +620,24 @@ def main():
     """Run the governor."""
     parser = argparse.ArgumentParser(description="ScheduleZero Governor Process")
     parser.add_argument("action", 
-                       choices=["start", "stop", "status", "restart", "ensure", "start-server", "start-handlers"],
+                       choices=["start", "stop", "status", "restart", "ensure", "start-server", "start-handlers",
+                                "openapi-export"],
                        help="Action to perform")
     parser.add_argument("process", nargs="?", 
                        help="Specific process name (for start/stop/restart)")
     parser.add_argument("--deployment", default=None,
                        help="Deployment name (default: from env or 'default')")
+    parser.add_argument("--output", default="openapi.json",
+                       help="Where openapi-export writes the API's OpenAPI document; "
+                            "'-' for standard output (default: openapi.json)")
     
     args = parser.parse_args()
+    
+    # Writing the OpenAPI document needs no deployment, no logging and no governor.
+    if args.action == "openapi-export":
+        from schedule_zero.web.openapi import export_openapi
+        export_openapi(args.output)
+        return
     
     # Get deployment name
     deployment_name = args.deployment or os.environ.get('SCHEDULEZERO_DEPLOYMENT', 'default')

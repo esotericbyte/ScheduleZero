@@ -1,0 +1,1409 @@
+{
+  "components": {
+    "schemas": {
+      "CronTriggerSpec": {
+        "additionalProperties": false,
+        "description": "Run when the current time matches every given field.\n\nEach field takes an integer or an APScheduler cron expression such as\n``\"*/15\"`` or ``\"mon-fri\"``.",
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "day_of_week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Of Week"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No run is scheduled after this time.",
+            "title": "End Time"
+          },
+          "hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour"
+          },
+          "minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minute"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "second": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest run time. Defaults to now.",
+            "title": "Start Time"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone name the fields are read in, such as `UTC`. Defaults to the server's local time zone.",
+            "title": "Timezone"
+          },
+          "type": {
+            "const": "cron",
+            "title": "Type",
+            "type": "string"
+          },
+          "week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "CronTriggerSpec",
+        "type": "object"
+      },
+      "DateTriggerSpec": {
+        "additionalProperties": false,
+        "description": "Run once, at ``run_date``.",
+        "properties": {
+          "run_date": {
+            "description": "When to run: an ISO 8601 date-time, or a Unix timestamp in seconds, which is read as UTC. An ISO value without an offset is read in the server's local time zone.",
+            "format": "date-time",
+            "title": "Run Date",
+            "type": "string"
+          },
+          "type": {
+            "const": "date",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "run_date"
+        ],
+        "title": "DateTriggerSpec",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "description": "What a refused request answers with, other than a validation error.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExecutionErrorsResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionRecord"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "limit",
+          "errors"
+        ],
+        "title": "ExecutionErrorsResponse",
+        "type": "object"
+      },
+      "ExecutionListResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionRecord"
+            },
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "limit",
+          "records"
+        ],
+        "title": "ExecutionListResponse",
+        "type": "object"
+      },
+      "ExecutionRecord": {
+        "description": "One call of a handler method, as the in-memory execution log holds it.",
+        "properties": {
+          "attempt_number": {
+            "title": "Attempt Number",
+            "type": "integer"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "handler_id": {
+            "title": "Handler Id",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "max_attempts": {
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "method_name": {
+            "title": "Method Name",
+            "type": "string"
+          },
+          "params_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params Summary"
+          },
+          "result": {
+            "title": "Result"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "success",
+              "error",
+              "retry"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "handler_id",
+          "method_name",
+          "started_at",
+          "completed_at",
+          "duration_ms",
+          "status",
+          "result",
+          "error",
+          "attempt_number",
+          "max_attempts",
+          "params_summary"
+        ],
+        "title": "ExecutionRecord",
+        "type": "object"
+      },
+      "ExecutionStatsResponse": {
+        "description": "Counts over the records in memory.\n\nThe last four fields are left out while the log is empty.",
+        "properties": {
+          "avg_duration_ms": {
+            "title": "Avg Duration Ms",
+            "type": "number"
+          },
+          "buffer_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buffer Size"
+          },
+          "buffer_utilization": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buffer Utilization"
+          },
+          "by_handler": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HandlerExecutionStats"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Handler"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "lifetime_executions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifetime Executions"
+          },
+          "success_count": {
+            "title": "Success Count",
+            "type": "integer"
+          },
+          "success_rate": {
+            "title": "Success Rate",
+            "type": "number"
+          },
+          "total_executions": {
+            "title": "Total Executions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_executions",
+          "success_count",
+          "error_count",
+          "success_rate",
+          "avg_duration_ms"
+        ],
+        "title": "ExecutionStatsResponse",
+        "type": "object"
+      },
+      "ExecutionsClearedResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "const": "success",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "ExecutionsClearedResponse",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HandlerExecutionStats": {
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "integer"
+          },
+          "success": {
+            "title": "Success",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "success",
+          "error"
+        ],
+        "title": "HandlerExecutionStats",
+        "type": "object"
+      },
+      "HandlerInfo": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "Connected",
+              "Disconnected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "address",
+          "methods",
+          "status"
+        ],
+        "title": "HandlerInfo",
+        "type": "object"
+      },
+      "HandlerListResponse": {
+        "properties": {
+          "handlers": {
+            "items": {
+              "$ref": "#/components/schemas/HandlerInfo"
+            },
+            "title": "Handlers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "handlers"
+        ],
+        "title": "HandlerListResponse",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "IntervalTriggerSpec": {
+        "additionalProperties": false,
+        "description": "Run repeatedly, the given time apart. The total must be positive.",
+        "properties": {
+          "days": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Days",
+            "type": "number"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No run is scheduled after this time.",
+            "title": "End Time"
+          },
+          "hours": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Hours",
+            "type": "number"
+          },
+          "microseconds": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Microseconds",
+            "type": "number"
+          },
+          "minutes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Minutes",
+            "type": "number"
+          },
+          "seconds": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First run time. Defaults to now.",
+            "title": "Start Time"
+          },
+          "type": {
+            "const": "interval",
+            "title": "Type",
+            "type": "string"
+          },
+          "weeks": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Weeks",
+            "type": "number"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "IntervalTriggerSpec",
+        "type": "object"
+      },
+      "RunNowRequest": {
+        "properties": {
+          "handler_id": {
+            "minLength": 1,
+            "title": "Handler Id",
+            "type": "string"
+          },
+          "job_method": {
+            "minLength": 1,
+            "title": "Job Method",
+            "type": "string"
+          },
+          "job_params": {
+            "additionalProperties": true,
+            "title": "Job Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "handler_id",
+          "job_method",
+          "job_params"
+        ],
+        "title": "RunNowRequest",
+        "type": "object"
+      },
+      "RunNowResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "result": {
+            "title": "Result"
+          },
+          "status": {
+            "const": "success",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "result",
+          "message"
+        ],
+        "title": "RunNowResponse",
+        "type": "object"
+      },
+      "ScheduleCreatedResponse": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "success",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "job_id"
+        ],
+        "title": "ScheduleCreatedResponse",
+        "type": "object"
+      },
+      "ScheduleListResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleSummary"
+            },
+            "title": "Schedules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schedules",
+          "count"
+        ],
+        "title": "ScheduleListResponse",
+        "type": "object"
+      },
+      "ScheduleRemovedResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "schedule_id": {
+            "title": "Schedule Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "success",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message",
+          "schedule_id"
+        ],
+        "title": "ScheduleRemovedResponse",
+        "type": "object"
+      },
+      "ScheduleRequest": {
+        "properties": {
+          "handler_id": {
+            "minLength": 1,
+            "title": "Handler Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The schedule's id. Left out or empty, one is generated from the handler, the method and the time.",
+            "title": "Job Id"
+          },
+          "job_method": {
+            "minLength": 1,
+            "title": "Job Method",
+            "type": "string"
+          },
+          "job_params": {
+            "additionalProperties": true,
+            "title": "Job Params",
+            "type": "object"
+          },
+          "trigger": {
+            "discriminator": {
+              "mapping": {
+                "cron": "#/components/schemas/CronTriggerSpec",
+                "date": "#/components/schemas/DateTriggerSpec",
+                "interval": "#/components/schemas/IntervalTriggerSpec"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSpec"
+              },
+              {
+                "$ref": "#/components/schemas/IntervalTriggerSpec"
+              },
+              {
+                "$ref": "#/components/schemas/CronTriggerSpec"
+              }
+            ],
+            "title": "Trigger"
+          }
+        },
+        "required": [
+          "handler_id",
+          "job_method",
+          "job_params",
+          "trigger"
+        ],
+        "title": "ScheduleRequest",
+        "type": "object"
+      },
+      "ScheduleSummary": {
+        "properties": {
+          "args": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Handler id, method name, parameters and job id, in that order.",
+            "title": "Args"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "next_fire_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fire Time"
+          },
+          "trigger": {
+            "description": "The trigger as APScheduler prints it.",
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "next_fire_time",
+          "trigger",
+          "args"
+        ],
+        "title": "ScheduleSummary",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "summary": "Schedule and run jobs on remote handlers.",
+    "title": "ScheduleZero",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/config": {
+      "get": {
+        "description": "The instance's configuration file, as loaded.",
+        "operationId": "server_config_api_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Server Config Api Config Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Server Config",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/executions": {
+      "get": {
+        "description": "Recent executions, newest first.",
+        "operationId": "execution_history_api_executions_get",
+        "parameters": [
+          {
+            "description": "Most records to return; capped at 1000.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Most records to return; capped at 1000.",
+              "minimum": 0,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this handler's records.",
+            "in": "query",
+            "name": "handler_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this handler's records.",
+              "title": "Handler Id"
+            }
+          },
+          {
+            "description": "Only this job's records. Ignored when handler_id is given.",
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this job's records. Ignored when handler_id is given.",
+              "title": "Job Id"
+            }
+          },
+          {
+            "description": "Only records in this state, among those the limit kept.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "running",
+                    "success",
+                    "error",
+                    "retry"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records in this state, among those the limit kept.",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Execution History",
+        "tags": [
+          "executions"
+        ]
+      }
+    },
+    "/api/executions/clear": {
+      "post": {
+        "description": "Forget every record in memory.",
+        "operationId": "clear_executions_api_executions_clear_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionsClearedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Executions",
+        "tags": [
+          "executions"
+        ]
+      }
+    },
+    "/api/executions/errors": {
+      "get": {
+        "description": "Recent executions that ended in an error, newest first.",
+        "operationId": "execution_errors_api_executions_errors_get",
+        "parameters": [
+          {
+            "description": "Most errors to return; capped at 500.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Most errors to return; capped at 500.",
+              "minimum": 0,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionErrorsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Execution Errors",
+        "tags": [
+          "executions"
+        ]
+      }
+    },
+    "/api/executions/stats": {
+      "get": {
+        "description": "Counts, rates and the average duration over the records in memory.",
+        "operationId": "execution_stats_api_executions_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionStatsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Execution Stats",
+        "tags": [
+          "executions"
+        ]
+      }
+    },
+    "/api/handlers": {
+      "get": {
+        "description": "Every registered handler, with whether it answers a ping right now.",
+        "operationId": "list_handlers_api_handlers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandlerListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Handlers",
+        "tags": [
+          "handlers"
+        ]
+      }
+    },
+    "/api/health": {
+      "get": {
+        "description": "Say that the HTTP server answers. It says nothing yet of the scheduler.",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/run_now": {
+      "post": {
+        "description": "Call a handler method at once and answer with what it returned.",
+        "operationId": "run_now_api_run_now_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunNowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunNowResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The handler does not expose the method."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The handler is not registered."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The handler failed or did not answer."
+          }
+        },
+        "summary": "Run Now",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/api/schedule": {
+      "post": {
+        "description": "Schedule a handler method on a date, interval or cron trigger.",
+        "operationId": "schedule_job_api_schedule_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleCreatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The handler does not expose the method."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The handler is not registered."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The job executor task is not configured."
+          }
+        },
+        "summary": "Schedule Job",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/api/schedules": {
+      "get": {
+        "description": "Every schedule in the store.",
+        "operationId": "list_schedules_api_schedules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Schedules",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/api/schedules/{schedule_id}": {
+      "delete": {
+        "description": "Remove a schedule by its id.",
+        "operationId": "remove_schedule_api_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleRemovedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No schedule has this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Schedule",
+        "tags": [
+          "schedules"
+        ]
+      }
+    }
+  }
+}

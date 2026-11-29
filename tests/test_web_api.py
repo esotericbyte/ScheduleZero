@@ -1,0 +1,701 @@
+"""
+The FastAPI application, in process.
+
+Every request goes through ``httpx.ASGITransport`` straight into the
+application: no port is bound and no process is started. The scheduler is a
+real APScheduler ``AsyncScheduler`` on its in-memory store, and the registry,
+the executor and the execution log are the server's own classes. Only the
+handler at the far end of ZeroMQ is replaced, by ``StubHandlerClient``.
+"""
+import asyncio
+import json
+import sys
+import threading
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import httpx
+import pytest
+from apscheduler import AsyncScheduler
+from fastapi import FastAPI
+
+from schedule_zero import cli_governor
+from schedule_zero.handler_registry import RegistryManager
+from schedule_zero.job_execution_log import JobExecutionLog
+from schedule_zero.job_executor import JobExecutor
+from schedule_zero.web.app import create_app
+from schedule_zero.web.dependencies import JOB_EXECUTOR_TASK_ID, get_handler_probe
+from schedule_zero.web.openapi import render_openapi
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+COMMITTED_OPENAPI = REPO_ROOT / "openapi.json"
+
+LIVE_ADDRESS = "tcp://127.0.0.1:59001"
+DEAD_ADDRESS = "tcp://127.0.0.1:59002"
+CONFIG = {"instance_name": "In-process test", "version": "test"}
+
+# Every route the application serves. A route added without a test here
+# fails test_every_route_is_listed.
+ROUTES = {
+    ("GET", "/api/health"),
+    ("GET", "/api/config"),
+    ("GET", "/api/handlers"),
+    ("POST", "/api/schedule"),
+    ("POST", "/api/run_now"),
+    ("GET", "/api/schedules"),
+    ("DELETE", "/api/schedules/{schedule_id}"),
+    ("GET", "/api/executions"),
+    ("GET", "/api/executions/stats"),
+    ("GET", "/api/executions/errors"),
+    ("POST", "/api/executions/clear"),
+}
+
+
+class StubHandlerClient:
+    """Stands where a ZMQClient would: answers a ping and a few methods."""
+
+    def ping(self):
+        return "pong"
+
+    def call(self, method, params=None):
+        if method == "fail":
+            return {"success": False, "error": "boom"}
+        return {"success": True, "method": method, "params": params}
+
+
+@dataclass
+class Api:
+    client: httpx.AsyncClient
+    app: FastAPI
+    scheduler: AsyncScheduler
+    registry: RegistryManager
+    execution_log: JobExecutionLog
+
+
+@asynccontextmanager
+async def running_api(tmp_path):
+    """The application over a real scheduler, for the length of one test."""
+    registry = RegistryManager(registry_path=str(tmp_path / "handler_registry.yaml"))
+    registry.registry["alpha"] = {
+        "address": LIVE_ADDRESS,
+        "methods": ["echo", "fail"],
+        "client": StubHandlerClient(),
+    }
+    registry.registry["beta"] = {
+        "address": DEAD_ADDRESS,
+        "methods": ["echo"],
+        "client": None,
+    }
+    execution_log = JobExecutionLog(max_size=50)
+    # One attempt and no backoff, so a failing job fails at once.
+    job_executor = JobExecutor(
+        registry, execution_log=execution_log, max_retries=1, base_delay=0
+    )
+
+    async with AsyncScheduler() as scheduler:
+        await scheduler.configure_task(JOB_EXECUTOR_TASK_ID, func=job_executor)
+        app = create_app(
+            scheduler=scheduler,
+            registry=registry,
+            job_executor=job_executor,
+            execution_log=execution_log,
+            config=CONFIG,
+        )
+        # No handler listens anywhere; the probe answers from the address.
+        app.dependency_overrides[get_handler_probe] = lambda: (
+            lambda address: address == LIVE_ADDRESS
+        )
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://schedulezero.test"
+        ) as client:
+            yield Api(client, app, scheduler, registry, execution_log)
+
+
+def job(**overrides):
+    body = {"handler_id": "alpha", "job_method": "echo", "job_params": {"n": 1}}
+    body.update(overrides)
+    return body
+
+
+def schedule(trigger, **overrides):
+    return job(trigger=trigger, **overrides)
+
+
+def error_locations(response):
+    return [tuple(error["loc"]) for error in response.json()["detail"]]
+
+
+# --- The route table ----------------------------------------------------------
+
+def described_routes(document):
+    return {
+        (method.upper(), path)
+        for path, operations in document["paths"].items()
+        for method in operations
+    }
+
+
+async def test_every_route_is_listed(tmp_path):
+    # The application's own description of itself is the public way to ask
+    # FastAPI what it serves; no route here is hidden from it.
+    async with running_api(tmp_path) as api:
+        served = described_routes(api.app.openapi())
+    assert served == ROUTES
+
+
+# --- Health and configuration ---------------------------------------------------
+
+async def test_health(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "ScheduleZero"}
+
+
+async def test_config_is_served_as_given(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get("/api/config")
+    assert response.status_code == 200
+    assert response.json() == CONFIG
+
+
+async def test_no_cors_header_is_sent(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get(
+            "/api/health", headers={"Origin": "http://elsewhere.test"}
+        )
+    assert response.status_code == 200
+    assert not [name for name in response.headers if name.startswith("access-control-")]
+
+
+# --- Handlers -----------------------------------------------------------------
+
+async def test_handlers_lists_the_registry_with_liveness(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get("/api/handlers")
+    assert response.status_code == 200
+    assert response.json() == {
+        "handlers": [
+            {
+                "id": "alpha",
+                "address": LIVE_ADDRESS,
+                "methods": ["echo", "fail"],
+                "status": "Connected",
+            },
+            {
+                "id": "beta",
+                "address": DEAD_ADDRESS,
+                "methods": ["echo"],
+                "status": "Disconnected",
+            },
+        ]
+    }
+
+
+async def test_handler_probe_runs_off_the_event_loop_and_outside_the_lock(tmp_path):
+    seen = []
+
+    async with running_api(tmp_path) as api:
+
+        def probe(address):
+            seen.append(
+                (threading.current_thread(), api.registry.lock.acquire(blocking=False))
+            )
+            if seen[-1][1]:
+                api.registry.lock.release()
+            return True
+
+        api.app.dependency_overrides[get_handler_probe] = lambda: probe
+        response = await api.client.get("/api/handlers")
+
+    assert response.status_code == 200
+    assert len(seen) == 2
+    for thread, lock_was_free in seen:
+        assert thread is not threading.current_thread()
+        assert lock_was_free
+
+
+# --- Scheduling ---------------------------------------------------------------
+
+async def test_schedule_interval_then_list(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "interval", "minutes": 30}, job_id="every-30"),
+        )
+        assert response.status_code == 201
+        assert response.json() == {"status": "success", "job_id": "every-30"}
+
+        listed = await api.client.get("/api/schedules")
+        stored = await api.scheduler.get_schedule("every-30")
+
+    assert listed.status_code == 200
+    body = listed.json()
+    assert body["count"] == 1
+    (entry,) = body["schedules"]
+    assert set(entry) == {"id", "next_fire_time", "trigger", "args"}
+    assert entry["id"] == "every-30"
+    assert entry["args"] == ["alpha", "echo", {"n": 1}, "every-30"]
+    assert entry["trigger"] == str(stored.trigger)
+    assert entry["trigger"].startswith("IntervalTrigger(")
+    assert datetime.fromisoformat(entry["next_fire_time"]) == stored.next_fire_time
+    assert stored.task_id == JOB_EXECUTOR_TASK_ID
+    assert stored.trigger.minutes == 30
+
+
+RUN_AT = datetime(2031, 5, 6, 7, 8, 9, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    "run_date",
+    [RUN_AT.isoformat(), "2031-05-06T07:08:09Z", RUN_AT.timestamp(), int(RUN_AT.timestamp())],
+    ids=["iso-offset", "iso-z", "unix-float", "unix-int"],
+)
+async def test_schedule_date_accepts_iso_and_unix(tmp_path, run_date):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "date", "run_date": run_date}, job_id="once"),
+        )
+        assert response.status_code == 201, response.text
+        stored = await api.scheduler.get_schedule("once")
+    assert stored.trigger.run_time == RUN_AT
+    assert stored.next_fire_time == RUN_AT
+
+
+async def test_schedule_date_without_offset_is_local_time(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {"type": "date", "run_date": "2031-05-06T07:08:09"}, job_id="naive"
+            ),
+        )
+        assert response.status_code == 201, response.text
+        stored = await api.scheduler.get_schedule("naive")
+    assert stored.trigger.run_time == datetime(2031, 5, 6, 7, 8, 9).astimezone()
+
+
+async def test_schedule_cron(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {"type": "cron", "hour": "1-23", "minute": 35, "timezone": "UTC"},
+                job_id="hourly",
+            ),
+        )
+        assert response.status_code == 201, response.text
+        stored = await api.scheduler.get_schedule("hourly")
+    assert str(stored.trigger).startswith("CronTrigger(")
+    assert "hour='1-23'" in str(stored.trigger)
+    assert "minute='35'" in str(stored.trigger)
+    assert stored.next_fire_time.minute == 35
+    assert stored.next_fire_time.utcoffset() == timedelta(0)
+
+
+async def test_schedule_without_job_id_generates_one(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "hours": 1})
+        )
+        assert response.status_code == 201
+        job_id = response.json()["job_id"]
+        assert job_id.startswith("alpha_echo_")
+        stored = await api.scheduler.get_schedule(job_id)
+    # The generated id is also the job id the executor is called with.
+    assert stored.args[3] == job_id
+
+
+async def test_schedule_same_id_twice_keeps_the_first(tmp_path):
+    """As on the Tornado server: APScheduler's default conflict policy is to
+    leave the existing schedule alone, and the second request is not refused."""
+    async with running_api(tmp_path) as api:
+        first = await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "hours": 1}, job_id="dup")
+        )
+        second = await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "hours": 2}, job_id="dup")
+        )
+        stored = await api.scheduler.get_schedules()
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert [(s.id, s.trigger.hours) for s in stored] == [("dup", 1)]
+
+
+async def test_schedule_unknown_handler_is_404(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "interval", "hours": 1}, handler_id="nobody"),
+        )
+        assert await api.scheduler.get_schedules() == []
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Handler 'nobody' not registered."}
+
+
+async def test_schedule_unknown_method_is_400(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "interval", "hours": 1}, job_method="nope"),
+        )
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": "Method 'nope' not exposed by handler 'alpha'."
+    }
+
+
+@pytest.mark.parametrize(
+    "trigger, location",
+    [
+        ({"type": "interval", "seconds": -5}, ("body", "trigger", "interval", "seconds")),
+        ({"type": "interval", "seconds": "soon"}, ("body", "trigger", "interval", "seconds")),
+        ({"type": "interval", "fortnights": 1}, ("body", "trigger", "interval", "fortnights")),
+        ({"type": "interval"}, ("body", "trigger", "interval")),
+        ({"type": "date"}, ("body", "trigger", "date", "run_date")),
+        ({"type": "date", "run_date": "next tuesday"}, ("body", "trigger", "date", "run_date")),
+        ({"type": "cron", "minute": "99"}, ("body", "trigger", "cron")),
+        ({"type": "cron", "timezone": "Mars/Olympus"}, ("body", "trigger", "cron", "timezone")),
+        ({"type": "weekly"}, ("body", "trigger")),
+        ({"minutes": 5}, ("body", "trigger")),
+        ("every minute", ("body", "trigger")),
+    ],
+    ids=[
+        "negative-seconds", "seconds-not-a-number", "unknown-field", "zero-interval",
+        "date-without-run-date", "date-not-a-date", "cron-out-of-range",
+        "cron-unknown-timezone", "unknown-type", "no-type", "not-an-object",
+    ],
+)
+async def test_malformed_trigger_is_422_naming_the_field(tmp_path, trigger, location):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post("/api/schedule", json=schedule(trigger))
+        assert await api.scheduler.get_schedules() == []
+    assert response.status_code == 422, response.text
+    assert error_locations(response) == [location]
+    assert response.json()["detail"][0]["msg"]
+
+
+async def test_negative_seconds_says_what_is_wrong(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "seconds": -5})
+        )
+    (error,) = response.json()["detail"]
+    assert error["type"] == "greater_than_equal"
+    assert error["msg"] == "Input should be greater than or equal to 0"
+    assert error["input"] == -5
+
+
+@pytest.mark.parametrize("missing", ["handler_id", "job_method", "job_params", "trigger"])
+async def test_schedule_missing_field_is_422(tmp_path, missing):
+    body = schedule({"type": "interval", "hours": 1})
+    del body[missing]
+    async with running_api(tmp_path) as api:
+        response = await api.client.post("/api/schedule", json=body)
+    assert response.status_code == 422
+    assert error_locations(response) == [("body", missing)]
+
+
+async def test_schedule_job_params_must_be_an_object(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "interval", "hours": 1}, job_params=[1, 2]),
+        )
+    assert response.status_code == 422
+    assert error_locations(response) == [("body", "job_params")]
+
+
+# --- Removing a schedule --------------------------------------------------------
+
+async def test_remove_schedule(tmp_path):
+    async with running_api(tmp_path) as api:
+        await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "hours": 1}, job_id="gone")
+        )
+        response = await api.client.delete("/api/schedules/gone")
+        remaining = await api.client.get("/api/schedules")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "success",
+        "message": "Schedule 'gone' removed",
+        "schedule_id": "gone",
+    }
+    assert remaining.json() == {"schedules": [], "count": 0}
+
+
+async def test_remove_unknown_schedule_is_404(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.delete("/api/schedules/never-was")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Schedule 'never-was' not found"}
+
+
+# --- Running a job now ----------------------------------------------------------
+
+async def test_run_now_answers_with_the_handlers_result(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post("/api/run_now", json=job(job_params={"n": 7}))
+        history = await api.client.get("/api/executions")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "success",
+        "result": {"success": True, "method": "echo", "params": {"n": 7}},
+        "message": "Job executed on handler 'alpha'",
+    }
+    (record,) = history.json()["records"]
+    assert record["status"] == "success"
+    assert record["job_id"].startswith("immediate_alpha_echo_")
+    assert record["result"] == response.json()["result"]
+
+
+async def test_run_now_failure_is_500_and_is_logged_as_an_error(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post("/api/run_now", json=job(job_method="fail"))
+        errors = await api.client.get("/api/executions/errors")
+    assert response.status_code == 500
+    assert response.json() == {
+        "detail": "Failed to execute job: Handler returned error: boom"
+    }
+    assert errors.json()["count"] == 1
+    assert errors.json()["errors"][0]["error"] == "Handler returned error: boom"
+
+
+async def test_run_now_unknown_handler_is_404(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post("/api/run_now", json=job(handler_id="nobody"))
+        assert api.execution_log.get_recent() == []
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Handler 'nobody' not registered."}
+
+
+async def test_run_now_unknown_method_is_400(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post("/api/run_now", json=job(job_method="nope"))
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": "Method 'nope' not exposed by handler 'alpha'."
+    }
+
+
+async def test_run_now_missing_field_is_422(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post("/api/run_now", json={"handler_id": "alpha"})
+    assert response.status_code == 422
+    assert error_locations(response) == [("body", "job_method"), ("body", "job_params")]
+
+
+# --- The execution log ----------------------------------------------------------
+
+EXECUTION_RECORD_FIELDS = {
+    "job_id", "handler_id", "method_name", "started_at", "completed_at",
+    "duration_ms", "status", "result", "error", "attempt_number", "max_attempts",
+    "params_summary",
+}
+
+
+async def run_three_jobs(api):
+    """Two successes and one failure, oldest first."""
+    await api.client.post("/api/run_now", json=job(job_params={"n": 1}))
+    await api.client.post("/api/run_now", json=job(job_method="fail"))
+    await api.client.post("/api/run_now", json=job(job_params={"n": 3}))
+
+
+async def test_executions_newest_first_with_every_field(tmp_path):
+    async with running_api(tmp_path) as api:
+        await run_three_jobs(api)
+        response = await api.client.get("/api/executions")
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"count", "limit", "records"}
+    assert (body["count"], body["limit"]) == (3, 100)
+    assert [record["status"] for record in body["records"]] == ["success", "error", "success"]
+    assert body["records"][0]["params_summary"] == "n=3"
+    for record in body["records"]:
+        assert set(record) == EXECUTION_RECORD_FIELDS
+        assert record["handler_id"] == "alpha"
+        assert record["max_attempts"] == 1
+        started = datetime.fromisoformat(record["started_at"])
+        completed = datetime.fromisoformat(record["completed_at"])
+        assert started.utcoffset() == timedelta(0)
+        assert completed >= started
+        assert record["duration_ms"] >= 0
+
+
+async def test_executions_filters(tmp_path):
+    async with running_api(tmp_path) as api:
+        await run_three_jobs(api)
+        every = (await api.client.get("/api/executions")).json()["records"]
+        limited = await api.client.get("/api/executions", params={"limit": 2})
+        by_handler = await api.client.get("/api/executions", params={"handler_id": "alpha"})
+        by_other = await api.client.get("/api/executions", params={"handler_id": "beta"})
+        by_job = await api.client.get(
+            "/api/executions", params={"job_id": every[1]["job_id"]}
+        )
+        by_status = await api.client.get("/api/executions", params={"status": "error"})
+        capped = await api.client.get("/api/executions", params={"limit": 5000})
+
+    assert (limited.json()["count"], limited.json()["limit"]) == (2, 2)
+    assert limited.json()["records"] == every[:2]
+    assert by_handler.json()["count"] == 3
+    assert by_other.json() == {"count": 0, "limit": 100, "records": []}
+    assert by_job.json()["records"] == [every[1]]
+    assert by_status.json()["records"] == [every[1]]
+    assert (capped.json()["count"], capped.json()["limit"]) == (3, 1000)
+
+
+@pytest.mark.parametrize(
+    "path, params, location",
+    [
+        ("/api/executions", {"limit": "many"}, ("query", "limit")),
+        ("/api/executions", {"limit": -1}, ("query", "limit")),
+        ("/api/executions", {"status": "exploded"}, ("query", "status")),
+        ("/api/executions/errors", {"limit": "many"}, ("query", "limit")),
+    ],
+)
+async def test_executions_bad_query_is_422(tmp_path, path, params, location):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get(path, params=params)
+    assert response.status_code == 422
+    assert error_locations(response) == [location]
+
+
+async def test_execution_errors(tmp_path):
+    async with running_api(tmp_path) as api:
+        await run_three_jobs(api)
+        response = await api.client.get("/api/executions/errors")
+        capped = await api.client.get("/api/executions/errors", params={"limit": 5000})
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"count", "limit", "errors"}
+    assert (body["count"], body["limit"]) == (1, 50)
+    (error,) = body["errors"]
+    assert set(error) == EXECUTION_RECORD_FIELDS
+    assert (error["status"], error["method_name"]) == ("error", "fail")
+    assert capped.json()["limit"] == 500
+
+
+async def test_execution_stats_of_an_empty_log(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get("/api/executions/stats")
+    assert response.status_code == 200
+    assert response.json() == {
+        "total_executions": 0,
+        "success_count": 0,
+        "error_count": 0,
+        "success_rate": 0.0,
+        "avg_duration_ms": 0.0,
+    }
+
+
+async def test_execution_stats(tmp_path):
+    async with running_api(tmp_path) as api:
+        await run_three_jobs(api)
+        response = await api.client.get("/api/executions/stats")
+    assert response.status_code == 200
+    stats = response.json()
+    assert set(stats) == {
+        "total_executions", "lifetime_executions", "success_count", "error_count",
+        "success_rate", "avg_duration_ms", "by_handler", "buffer_size",
+        "buffer_utilization",
+    }
+    assert stats["total_executions"] == 3
+    assert stats["lifetime_executions"] == 3
+    assert (stats["success_count"], stats["error_count"]) == (2, 1)
+    assert stats["success_rate"] == pytest.approx(200 / 3)
+    assert stats["by_handler"] == {"alpha": {"total": 3, "success": 2, "error": 1}}
+    assert stats["buffer_size"] == 50
+    assert stats["buffer_utilization"] == pytest.approx(6.0)
+
+
+async def test_clear_executions(tmp_path):
+    async with running_api(tmp_path) as api:
+        await run_three_jobs(api)
+        response = await api.client.post("/api/executions/clear")
+        history = await api.client.get("/api/executions")
+        stats = await api.client.get("/api/executions/stats")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "success",
+        "message": "Execution history cleared",
+    }
+    assert history.json() == {"count": 0, "limit": 100, "records": []}
+    assert stats.json()["total_executions"] == 0
+
+
+# --- A scheduled job, end to end -------------------------------------------------
+
+async def test_a_scheduled_job_runs_and_is_logged(tmp_path):
+    """The schedule the API stores is one the scheduler can run: it reaches
+    the handler through the executor and lands in the execution log."""
+    async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {
+                    "type": "date",
+                    "run_date": (datetime.now(timezone.utc) + timedelta(seconds=0.2)).isoformat(),
+                },
+                job_id="soon",
+                job_params={"n": 42},
+            ),
+        )
+        assert response.status_code == 201
+
+        async with asyncio.timeout(10):
+            while not (records := api.execution_log.get_recent()):
+                await asyncio.sleep(0.05)
+            while records[0]["status"] == "running":
+                await asyncio.sleep(0.05)
+                records = api.execution_log.get_recent()
+
+        history = await api.client.get("/api/executions", params={"job_id": "soon"})
+
+    (record,) = history.json()["records"]
+    assert record["status"] == "success"
+    assert (record["handler_id"], record["method_name"]) == ("alpha", "echo")
+    assert record["result"] == {"success": True, "method": "echo", "params": {"n": 42}}
+
+
+# --- The OpenAPI document ---------------------------------------------------------
+
+def test_committed_openapi_equals_a_fresh_export():
+    assert COMMITTED_OPENAPI.read_text(encoding="utf-8") == render_openapi(), (
+        "openapi.json is stale: run `poetry run schedulezero openapi-export` "
+        "and commit the result"
+    )
+
+
+def test_openapi_describes_every_route_and_the_trigger_union():
+    document = json.loads(COMMITTED_OPENAPI.read_text(encoding="utf-8"))
+    assert described_routes(document) == ROUTES
+
+    trigger = document["components"]["schemas"]["ScheduleRequest"]["properties"]["trigger"]
+    assert trigger["discriminator"]["propertyName"] == "type"
+    assert set(trigger["discriminator"]["mapping"]) == {"date", "interval", "cron"}
+
+
+async def test_openapi_is_served_and_equals_the_committed_document(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get("/openapi.json")
+    assert response.status_code == 200
+    assert response.json() == json.loads(COMMITTED_OPENAPI.read_text(encoding="utf-8"))
+
+
+def test_openapi_export_command_writes_the_document(tmp_path, monkeypatch):
+    output = tmp_path / "out" / "openapi.json"
+    output.parent.mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys, "argv", ["schedulezero", "openapi-export", "--output", str(output)]
+    )
+
+    cli_governor.main()
+
+    assert output.read_text(encoding="utf-8") == COMMITTED_OPENAPI.read_text(encoding="utf-8")
+    # The command is not a governor action: it leaves no deployment directory.
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["out"]
