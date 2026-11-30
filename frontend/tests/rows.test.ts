@@ -4,14 +4,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { ScheduleSummary } from '../src/lib/api/types';
-import { NEXT_RUN, scheduleColumns, toRow } from '../src/lib/schedules/rows';
+import { NEXT_RUN, STATE, scheduleColumns, toRow } from '../src/lib/schedules/rows';
 import { searchText } from '../src/lib/table/columns';
 
 const LISTED: ScheduleSummary = {
 	id: 'datamart-pull-hourly',
 	next_fire_time: '2026-11-29T09:35:00Z',
+	last_fire_time: '2026-11-29T08:35:00Z',
+	paused: false,
 	trigger: "CronTrigger(hour='1-23', minute='35', timezone='UTC')",
-	args: ['datamart-pull', 'pull_reports', { kingdom: 20 }, 'datamart-pull-hourly']
+	args: ['datamart-pull', 'pull_reports', { kingdom: 20 }, 'datamart-pull-hourly'],
+	misfire_grace_time: null,
+	coalesce: 'latest'
 };
 
 const NOW = new Date('2026-11-29T09:00:00Z');
@@ -56,6 +60,21 @@ test('next run sorts by the instant and is told against now', () => {
 	assert.ok(next);
 	assert.equal(next.value(row), Date.parse('2026-11-29T09:35:00Z'));
 	assert.equal(next.note?.(row), 'in 35 minutes');
+});
+
+test('a paused schedule says so, and its next run is not told as coming', () => {
+	const row = toRow({ ...LISTED, paused: true });
+	const columns = scheduleColumns(NOW, 'en');
+	const state = columns.find((column) => column.id === STATE);
+	const next = columns.find((column) => column.id === NEXT_RUN);
+
+	assert.ok(state && next);
+	assert.equal(row.paused, true);
+	assert.equal(state.text(row), 'Paused');
+	assert.equal(state.tone?.(row), 'warning');
+	assert.equal(next.note?.(row), 'not while paused');
+	assert.equal(state.text(toRow(LISTED)), 'Active');
+	assert.equal(state.tone?.(toRow(LISTED)), 'success');
 });
 
 test('the search reads every column of a row', () => {

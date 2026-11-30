@@ -3,6 +3,9 @@
   a column's header, searched by one box across every column, in the shell's
   scroll container so the header stays put and the page does not scroll.
 
+  A page may give `actions`, a snippet drawn in a last column for each row,
+  for the buttons that act on it.
+
   It is on TanStack Table, which is headless: it owns the sorted and
   filtered row models and this template owns the markup, the split the
   fleet's other operator tables use. This is the only file that imports the
@@ -30,8 +33,17 @@
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import Search from '@lucide/svelte/icons/search';
 	import { TableScroll } from 'app-shell';
+	import type { Snippet } from 'svelte';
 
-	import { searchText, type ColumnSpec } from './columns';
+	import { searchText, type ColumnSpec, type Tone } from './columns';
+
+	// Whole class names, so the style sheet's scan finds each one.
+	const PILL: Record<Tone, string> = {
+		success: 'preset-tonal-success',
+		warning: 'preset-tonal-warning',
+		error: 'preset-tonal-error',
+		surface: 'preset-tonal-surface'
+	};
 
 	interface Props {
 		/** What the table holds, for assistive technology: "Schedules". */
@@ -45,9 +57,24 @@
 		sortBy?: string;
 		/** What an empty table says, when no search is the reason. */
 		empty?: string;
+		/** The buttons that act on one row, in a last column headed `actionsLabel`. */
+		actions?: Snippet<[Row]>;
+		actionsLabel?: string;
 	}
 
-	let { label, columns, rows, rowId, noun, sortBy = undefined, empty = 'Nothing to show.' }: Props = $props();
+	let {
+		label,
+		columns,
+		rows,
+		rowId,
+		noun,
+		sortBy = undefined,
+		empty = 'Nothing to show.',
+		actions = undefined,
+		actionsLabel = 'Actions'
+	}: Props = $props();
+
+	const width = $derived(columns.length + (actions ? 1 : 0));
 
 	// svelte-ignore state_referenced_locally
 	let sorting = $state<SortingState>(sortBy ? [{ id: sortBy, desc: false }] : []);
@@ -143,12 +170,12 @@
 						{@const direction = header.column.getIsSorted()}
 						<th
 							scope="col"
-							class="px-3 py-2 font-semibold whitespace-nowrap"
+							class="px-3 py-0 font-semibold whitespace-nowrap"
 							aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : undefined}
 						>
 							<button
 								type="button"
-								class="inline-flex items-center gap-1 rounded-base focus-visible:ring-2 focus-visible:ring-primary-500"
+								class="inline-flex min-h-11 items-center gap-1 rounded-base focus-visible:ring-2 focus-visible:ring-primary-500"
 								onclick={header.column.getToggleSortingHandler()}
 							>
 								<span>{specOf(header.column.columnDef.meta).header}</span>
@@ -162,6 +189,12 @@
 							</button>
 						</th>
 					{/each}
+					{#if actions}
+						<!-- Held at the right edge, so a wide table scrolled sideways keeps its buttons in reach. -->
+						<th scope="col" class="sticky right-0 border-l border-surface-200-800 bg-surface-100-900 px-3 py-0 text-right font-semibold whitespace-nowrap">
+							{actionsLabel}
+						</th>
+					{/if}
 				</tr>
 			{/each}
 		</thead>
@@ -176,16 +209,25 @@
 							     column one character wide. -->
 							<div class={column.nowrap ? 'whitespace-nowrap' : 'max-w-md min-w-64 wrap-anywhere'}>
 								<!-- A span, not <code>: Skeleton draws every <code> as a filled chip. -->
-								<span class={column.kind === 'code' ? 'font-mono text-xs' : 'app-numeric'}>{column.text(row.original)}</span>
+								{#if column.kind === 'status'}
+									<span class={['badge', PILL[column.tone?.(row.original) ?? 'surface']]}>{column.text(row.original)}</span>
+								{:else}
+									<span class={column.kind === 'code' ? 'font-mono text-xs' : 'app-numeric'}>{column.text(row.original)}</span>
+								{/if}
 								{#if note}<div class="app-numeric text-xs opacity-75">{note}</div>{/if}
 							</div>
 						</td>
 					{/each}
+					{#if actions}
+						<td class="sticky right-0 border-l border-surface-200-800 bg-surface-50-950 px-2 py-1 align-top">
+							<div class="flex justify-end gap-1 whitespace-nowrap">{@render actions(row.original)}</div>
+						</td>
+					{/if}
 				</tr>
 			{/each}
 			{#if shown.length === 0}
 				<tr>
-					<td colspan={columns.length} class="px-3 py-8 text-center opacity-75">
+					<td colspan={width} class="px-3 py-8 text-center opacity-75">
 						{rows.length === 0 ? empty : `No ${noun[1]} match the search.`}
 					</td>
 				</tr>

@@ -17,6 +17,8 @@ export interface ScheduleRow {
 	trigger: string;
 	/** When the schedule fires next; null when it will not fire again. */
 	next: Date | null;
+	/** A paused schedule fires nothing until it is resumed. */
+	paused: boolean;
 }
 
 function textOrNull(value: unknown): string | null {
@@ -42,9 +44,13 @@ export function toRow(schedule: ScheduleSummary): ScheduleRow {
 		method: textOrNull(method),
 		params: paramsText(params),
 		trigger: schedule.trigger,
-		next: schedule.next_fire_time ? new Date(schedule.next_fire_time) : null
+		next: schedule.next_fire_time ? new Date(schedule.next_fire_time) : null,
+		paused: schedule.paused
 	};
 }
+
+/** The id of the column that says whether a schedule is paused. */
+export const STATE = 'state';
 
 /** The id of the column the table opens sorted by: the soonest run first. */
 export const NEXT_RUN = 'next';
@@ -53,6 +59,15 @@ export const NEXT_RUN = 'next';
 export function scheduleColumns(now: Date, locale?: string): ColumnSpec<ScheduleRow>[] {
 	return [
 		{ id: 'id', header: 'Schedule', value: (row) => row.id, text: (row) => row.id, kind: 'code', nowrap: true },
+		{
+			id: STATE,
+			header: 'State',
+			value: (row) => (row.paused ? 'paused' : 'active'),
+			text: (row) => (row.paused ? 'Paused' : 'Active'),
+			kind: 'status',
+			tone: (row) => (row.paused ? 'warning' : 'success'),
+			nowrap: true
+		},
 		{ id: 'handler', header: 'Handler', value: (row) => row.handler, text: (row) => row.handler ?? '', nowrap: true },
 		{ id: 'method', header: 'Method', value: (row) => row.method, text: (row) => row.method ?? '', kind: 'code', nowrap: true },
 		{
@@ -60,7 +75,7 @@ export function scheduleColumns(now: Date, locale?: string): ColumnSpec<Schedule
 			header: 'Next run',
 			value: (row) => row.next?.getTime() ?? null,
 			text: (row) => (row.next ? formatDateTime(row.next, locale) : 'No further run'),
-			note: (row) => (row.next ? formatRelative(row.next, now, locale) : ''),
+			note: (row) => (row.next ? (row.paused ? 'not while paused' : formatRelative(row.next, now, locale)) : ''),
 			nowrap: true
 		},
 		{ id: 'trigger', header: 'Trigger', value: (row) => row.trigger, text: (row) => row.trigger, kind: 'code' },

@@ -245,6 +245,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/schedules/{schedule_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Schedule
+         * @description Stop a schedule firing until it is resumed. Pausing a paused schedule changes nothing.
+         */
+        post: operations["pause_schedule_api_schedules__schedule_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/schedules/{schedule_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Schedule
+         * @description Let a paused schedule fire again, from now on.
+         *
+         *     A run time that passed while the schedule was paused is not made up:
+         *     the schedule's next run is its first run time from now.
+         */
+        post: operations["resume_schedule_api_schedules__schedule_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/schedules/{schedule_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Schedule Now
+         * @description Run a schedule's job once, now, as a scheduler job like any other.
+         *
+         *     The job is handed to the scheduler and the request does not wait for
+         *     it. The schedule's own run times are unchanged, and a paused schedule
+         *     can be run this way.
+         */
+        post: operations["run_schedule_now_api_schedules__schedule_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -640,6 +707,24 @@ export interface components {
              */
             status: "success";
         };
+        /**
+         * RunQueuedResponse
+         * @description A run of a schedule's job, handed to the scheduler to start at once.
+         */
+        RunQueuedResponse: {
+            /**
+             * Job Id
+             * @description The scheduler's id for the job. The run appears in the execution history under the schedule's id.
+             */
+            job_id: string;
+            /** Schedule Id */
+            schedule_id: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "queued";
+        };
         /** ScheduleCreatedResponse */
         ScheduleCreatedResponse: {
             /** Job Id */
@@ -669,8 +754,30 @@ export interface components {
              */
             status: "success";
         };
-        /** ScheduleRequest */
+        /**
+         * ScheduleRequest
+         * @description A schedule to add.
+         *
+         *     The last three fields are always handed to APScheduler as given, so a
+         *     schedule never takes a setting from a default nobody chose. Left out,
+         *     each is what APScheduler's own default came to for this server before
+         *     the fields existed.
+         */
         ScheduleRequest: {
+            /**
+             * Coalesce
+             * @description What to do when several run times fell due while none could run: run once for the `earliest` or the `latest` of them, or run `all`.
+             * @default latest
+             * @enum {string}
+             */
+            coalesce: "earliest" | "latest" | "all";
+            /**
+             * Conflict Policy
+             * @description What to do when a schedule with this id exists: `replace` it, keep it and do nothing, or refuse with a 409 (`exception`).
+             * @default do_nothing
+             * @enum {string}
+             */
+            conflict_policy: "replace" | "do_nothing" | "exception";
             /** Handler Id */
             handler_id: string;
             /**
@@ -684,6 +791,11 @@ export interface components {
             job_params: {
                 [key: string]: unknown;
             };
+            /**
+             * Misfire Grace Time
+             * @description How many seconds late a run may still start, after the server was down or busy at its time. A run later than that is skipped. Null means no limit.
+             */
+            misfire_grace_time?: number | null;
             /** Trigger */
             trigger: components["schemas"]["DateTriggerSpec"] | components["schemas"]["IntervalTriggerSpec"] | components["schemas"]["CronTriggerSpec"];
         };
@@ -694,10 +806,30 @@ export interface components {
              * @description Handler id, method name, parameters and job id, in that order.
              */
             args: unknown[] | null;
+            /**
+             * Coalesce
+             * @enum {string}
+             */
+            coalesce: "earliest" | "latest" | "all";
             /** Id */
             id: string;
+            /**
+             * Last Fire Time
+             * @description When the schedule last fired. Null if it never has.
+             */
+            last_fire_time: string | null;
+            /**
+             * Misfire Grace Time
+             * @description Seconds a run may start late. Null means no limit.
+             */
+            misfire_grace_time: number | null;
             /** Next Fire Time */
             next_fire_time: string | null;
+            /**
+             * Paused
+             * @description A paused schedule fires no run until it is resumed.
+             */
+            paused: boolean;
             /**
              * Trigger
              * @description The trigger as APScheduler prints it.
@@ -1027,6 +1159,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description A schedule has this id and `conflict_policy` is `exception`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1085,6 +1226,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleRemovedResponse"];
+                };
+            };
+            /** @description No schedule has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_schedule_api_schedules__schedule_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSummary"];
+                };
+            };
+            /** @description No schedule has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_schedule_api_schedules__schedule_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSummary"];
+                };
+            };
+            /** @description No schedule has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_schedule_now_api_schedules__schedule_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunQueuedResponse"];
                 };
             };
             /** @description No schedule has this id. */

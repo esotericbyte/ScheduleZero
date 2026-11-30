@@ -10,3 +10,9 @@ type Schemas = components['schemas'];
 
 export type ScheduleSummary = Schemas['ScheduleSummary'];
 export type ScheduleListResponse = Schemas['ScheduleListResponse'];
+export type ScheduleRequest = Schemas['ScheduleRequest'];
+export type ScheduleCreatedResponse = Schemas['ScheduleCreatedResponse'];
+export type ScheduleRemovedResponse = Schemas['ScheduleRemovedResponse'];
+export type RunQueuedResponse = Schemas['RunQueuedResponse'];
+export type HandlerInfo = Schemas['HandlerInfo'];
+export type HandlerListResponse = Schemas['HandlerListResponse'];

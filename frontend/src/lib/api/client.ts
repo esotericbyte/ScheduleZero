@@ -11,7 +11,17 @@
 import { base } from '$app/paths';
 import { FetchError, describeError, type ApiErrorPayload, type Read } from 'app-shell';
 
-import type { ScheduleListResponse } from './types';
+import { describeValidation } from './errors';
+
+import type {
+	HandlerListResponse,
+	RunQueuedResponse,
+	ScheduleCreatedResponse,
+	ScheduleListResponse,
+	ScheduleRemovedResponse,
+	ScheduleRequest,
+	ScheduleSummary
+} from './types';
 
 async function errorPayload(response: Response): Promise<ApiErrorPayload> {
 	try {
@@ -19,7 +29,8 @@ async function errorPayload(response: Response): Promise<ApiErrorPayload> {
 		if (body !== null && typeof body === 'object') {
 			const detail = (body as { detail?: unknown }).detail;
 			// FastAPI's `detail` is text, or for a validation error a list.
-			return { detail: typeof detail === 'string' ? detail : undefined };
+			if (typeof detail === 'string') return { detail };
+			if (Array.isArray(detail)) return { detail: describeValidation(detail) };
 		}
 	} catch {
 		// Not JSON: the status says what there is to say.
@@ -27,10 +38,16 @@ async function errorPayload(response: Response): Promise<ApiErrorPayload> {
 	return {};
 }
 
-async function getJson<T>(path: string, fetchFn: typeof fetch): Promise<T> {
-	const response = await fetchFn(`${base}/api${path}`, { headers: { accept: 'application/json' } });
+async function requestJson<T>(path: string, fetchFn: typeof fetch, init: RequestInit = {}): Promise<T> {
+	const headers: Record<string, string> = { accept: 'application/json' };
+	if (init.body !== undefined) headers['content-type'] = 'application/json';
+	const response = await fetchFn(`${base}/api${path}`, { ...init, headers });
 	if (!response.ok) throw new FetchError(response.status, await errorPayload(response));
 	return (await response.json()) as T;
+}
+
+function getJson<T>(path: string, fetchFn: typeof fetch): Promise<T> {
+	return requestJson<T>(path, fetchFn);
 }
 
 /** What was read, or why it was not: a failure is a reason, never a throw. */
@@ -47,4 +64,40 @@ async function read<T>(request: () => Promise<T>): Promise<Read<T>> {
 /** Every schedule in the store. */
 export function readSchedules(fetchFn: typeof fetch = fetch): Promise<Read<ScheduleListResponse>> {
 	return read(() => getJson<ScheduleListResponse>('/schedules', fetchFn));
+}
+
+/** Every registered handler and its methods, with whether it answers now. */
+export function readHandlers(fetchFn: typeof fetch = fetch): Promise<Read<HandlerListResponse>> {
+	return read(() => getJson<HandlerListResponse>('/handlers', fetchFn));
+}
+
+function schedulePath(id: string, action?: string): string {
+	return `/schedules/${encodeURIComponent(id)}${action ? `/${action}` : ''}`;
+}
+
+/** Add a schedule. */
+export function addSchedule(request: ScheduleRequest, fetchFn: typeof fetch = fetch): Promise<Read<ScheduleCreatedResponse>> {
+	return read(() =>
+		requestJson<ScheduleCreatedResponse>('/schedule', fetchFn, { method: 'POST', body: JSON.stringify(request) })
+	);
+}
+
+/** Stop a schedule firing until it is resumed. */
+export function pauseSchedule(id: string, fetchFn: typeof fetch = fetch): Promise<Read<ScheduleSummary>> {
+	return read(() => requestJson<ScheduleSummary>(schedulePath(id, 'pause'), fetchFn, { method: 'POST' }));
+}
+
+/** Let a paused schedule fire again, from now on. */
+export function resumeSchedule(id: string, fetchFn: typeof fetch = fetch): Promise<Read<ScheduleSummary>> {
+	return read(() => requestJson<ScheduleSummary>(schedulePath(id, 'resume'), fetchFn, { method: 'POST' }));
+}
+
+/** Run a schedule's job once, now, through the scheduler. */
+export function runScheduleNow(id: string, fetchFn: typeof fetch = fetch): Promise<Read<RunQueuedResponse>> {
+	return read(() => requestJson<RunQueuedResponse>(schedulePath(id, 'run'), fetchFn, { method: 'POST' }));
+}
+
+/** Remove a schedule. */
+export function removeSchedule(id: string, fetchFn: typeof fetch = fetch): Promise<Read<ScheduleRemovedResponse>> {
+	return read(() => requestJson<ScheduleRemovedResponse>(schedulePath(id), fetchFn, { method: 'DELETE' }));
 }

@@ -4,6 +4,9 @@
  * library draws it.
  */
 
+/** The colour a status pill is drawn in. */
+export type Tone = 'success' | 'warning' | 'error' | 'surface';
+
 /** A value a column sorts by. A missing one sorts last in both directions. */
 export type SortValue = string | number | null;
 
@@ -16,8 +19,12 @@ export interface ColumnSpec<Row> {
 	text: (row: Row) => string;
 	/** A second, quieter line under the text, when there is one. */
 	note?: (row: Row) => string;
-	/** How the text is set: prose, or an identifier in a fixed-width face. */
-	kind?: 'text' | 'code';
+	/**
+	 * How the text is set: prose, an identifier in a fixed-width face, or a
+	 * status shown as a pill in the colour `tone` names.
+	 */
+	kind?: 'text' | 'code' | 'status';
+	tone?: (row: Row) => Tone;
 	/** Keep the cell on one line. */
 	nowrap?: boolean;
 }
