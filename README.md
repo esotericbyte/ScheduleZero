@@ -167,7 +167,7 @@ npm run build
 ```
 
 The server serves the build from `frontend/build` (set `SCHEDULEZERO_FRONTEND_DIR` to serve another directory). Without a build it serves the API alone. Open your browser to:
-- **Web Interface**: http://localhost:8888/ (the Schedules page, read-only)
+- **Web Interface**: http://localhost:8888/ (the Schedules page)
 - **API Documentation**: http://localhost:8888/docs
 - **API Health**: http://localhost:8888/api/health
 
