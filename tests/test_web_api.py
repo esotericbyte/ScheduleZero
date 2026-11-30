@@ -18,7 +18,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from apscheduler import AsyncScheduler, RunState
+from apscheduler import AsyncScheduler, CoalescePolicy, ConflictPolicy, RunState
 from fastapi import FastAPI
 
 from schedule_zero import cli_governor
@@ -48,6 +48,9 @@ ROUTES = {
     ("POST", "/api/run_now"),
     ("GET", "/api/schedules"),
     ("DELETE", "/api/schedules/{schedule_id}"),
+    ("POST", "/api/schedules/{schedule_id}/pause"),
+    ("POST", "/api/schedules/{schedule_id}/resume"),
+    ("POST", "/api/schedules/{schedule_id}/run"),
     ("GET", "/api/executions"),
     ("GET", "/api/executions/stats"),
     ("GET", "/api/executions/errors"),
@@ -321,8 +324,13 @@ async def test_schedule_interval_then_list(tmp_path):
     body = listed.json()
     assert body["count"] == 1
     (entry,) = body["schedules"]
-    assert set(entry) == {"id", "next_fire_time", "trigger", "args"}
+    assert set(entry) == {
+        "id", "next_fire_time", "last_fire_time", "paused", "trigger", "args",
+        "misfire_grace_time", "coalesce",
+    }
     assert entry["id"] == "every-30"
+    assert (entry["paused"], entry["last_fire_time"]) == (False, None)
+    assert (entry["misfire_grace_time"], entry["coalesce"]) == (None, "latest")
     assert entry["args"] == ["alpha", "echo", {"n": 1}, "every-30"]
     assert entry["trigger"] == str(stored.trigger)
     assert entry["trigger"].startswith("IntervalTrigger(")
@@ -492,6 +500,261 @@ async def test_schedule_job_params_must_be_an_object(tmp_path):
         )
     assert response.status_code == 422
     assert error_locations(response) == [("body", "job_params")]
+
+
+async def test_schedule_settings_are_stored_as_given(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {"type": "interval", "hours": 1},
+                job_id="tuned",
+                misfire_grace_time=90,
+                coalesce="all",
+                conflict_policy="exception",
+            ),
+        )
+        assert response.status_code == 201, response.text
+        stored = await api.scheduler.get_schedule("tuned")
+        listed = (await api.client.get("/api/schedules")).json()["schedules"]
+    assert stored.misfire_grace_time == timedelta(seconds=90)
+    assert stored.coalesce is CoalescePolicy.all
+    assert (listed[0]["misfire_grace_time"], listed[0]["coalesce"]) == (90, "all")
+
+
+async def test_schedule_settings_left_out_are_passed_explicitly(tmp_path, monkeypatch):
+    """A request without the settings still hands each one to APScheduler."""
+    seen = {}
+    original = AsyncScheduler.add_schedule
+
+    async def add_schedule(self, *args, **kwargs):
+        seen.update(kwargs)
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncScheduler, "add_schedule", add_schedule)
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "hours": 1})
+        )
+    assert response.status_code == 201
+    assert seen["misfire_grace_time"] is None
+    assert seen["coalesce"] is CoalescePolicy.latest
+    assert seen["conflict_policy"] is ConflictPolicy.do_nothing
+
+
+async def test_schedule_same_id_replaced_on_request(tmp_path):
+    async with running_api(tmp_path) as api:
+        await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "hours": 1}, job_id="dup")
+        )
+        second = await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {"type": "interval", "hours": 2}, job_id="dup", conflict_policy="replace"
+            ),
+        )
+        stored = await api.scheduler.get_schedules()
+    assert second.status_code == 201
+    assert [(s.id, s.trigger.hours) for s in stored] == [("dup", 2)]
+
+
+async def test_schedule_same_id_refused_on_request_is_409(tmp_path):
+    async with running_api(tmp_path) as api:
+        await api.client.post(
+            "/api/schedule", json=schedule({"type": "interval", "hours": 1}, job_id="dup")
+        )
+        second = await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {"type": "interval", "hours": 2}, job_id="dup", conflict_policy="exception"
+            ),
+        )
+        stored = await api.scheduler.get_schedules()
+    assert second.status_code == 409
+    assert second.json() == {"detail": "Schedule 'dup' already exists."}
+    assert [(s.id, s.trigger.hours) for s in stored] == [("dup", 1)]
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("misfire_grace_time", 0),
+        ("misfire_grace_time", -1),
+        ("coalesce", "sometimes"),
+        ("conflict_policy", "merge"),
+    ],
+)
+async def test_schedule_bad_setting_is_422(tmp_path, field, value):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "interval", "hours": 1}, **{field: value}),
+        )
+        assert await api.scheduler.get_schedules() == []
+    assert response.status_code == 422
+    assert error_locations(response) == [("body", field)]
+
+
+# --- Pausing, resuming and running a schedule ----------------------------------
+
+async def add_hourly(api, schedule_id="hourly", **overrides):
+    """An hourly schedule whose first run is an hour away, so none comes during a test."""
+    first = datetime.now(timezone.utc) + timedelta(hours=1)
+    response = await api.client.post(
+        "/api/schedule",
+        json=schedule(
+            {"type": "interval", "hours": 1, "start_time": first.isoformat()},
+            job_id=schedule_id,
+            **overrides,
+        ),
+    )
+    assert response.status_code == 201, response.text
+
+
+async def test_pause_then_resume(tmp_path):
+    async with running_api(tmp_path) as api:
+        await add_hourly(api)
+        paused = await api.client.post("/api/schedules/hourly/pause")
+        stored_paused = await api.scheduler.get_schedule("hourly")
+        listed = (await api.client.get("/api/schedules")).json()["schedules"]
+        resumed = await api.client.post("/api/schedules/hourly/resume")
+        stored_resumed = await api.scheduler.get_schedule("hourly")
+
+    assert paused.status_code == 200
+    assert paused.json()["id"] == "hourly"
+    assert paused.json()["paused"] is True
+    assert stored_paused.paused is True
+    assert listed[0]["paused"] is True
+
+    assert resumed.status_code == 200
+    assert resumed.json()["paused"] is False
+    assert stored_resumed.paused is False
+    assert datetime.fromisoformat(resumed.json()["next_fire_time"]) == stored_resumed.next_fire_time
+
+
+async def test_pause_twice_and_resume_unpaused_change_nothing(tmp_path):
+    async with running_api(tmp_path) as api:
+        await add_hourly(api)
+        resumed = await api.client.post("/api/schedules/hourly/resume")
+        await api.client.post("/api/schedules/hourly/pause")
+        again = await api.client.post("/api/schedules/hourly/pause")
+    assert (resumed.status_code, resumed.json()["paused"]) == (200, False)
+    assert (again.status_code, again.json()["paused"]) == (200, True)
+
+
+async def test_resume_skips_run_times_missed_while_paused(tmp_path):
+    """Resuming starts from now: a run time that passed while paused is not run late."""
+    async with running_api(tmp_path) as api:
+        start = datetime.now(timezone.utc) - timedelta(hours=3, minutes=30)
+        await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {"type": "interval", "hours": 1, "start_time": start.isoformat()},
+                job_id="behind",
+            ),
+        )
+        await api.client.post("/api/schedules/behind/pause")
+        resumed = await api.client.post("/api/schedules/behind/resume")
+    next_fire = datetime.fromisoformat(resumed.json()["next_fire_time"])
+    assert next_fire >= datetime.now(timezone.utc) - timedelta(seconds=5)
+    assert next_fire <= datetime.now(timezone.utc) + timedelta(hours=1)
+
+
+@pytest.mark.parametrize("action", ["pause", "resume", "run"])
+async def test_action_on_unknown_schedule_is_404(tmp_path, action):
+    async with running_api(tmp_path) as api:
+        response = await api.client.post(f"/api/schedules/never-was/{action}")
+        jobs = await api.scheduler.get_jobs()
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Schedule 'never-was' not found"}
+    assert jobs == []
+
+
+async def wait_for_finished_runs(api, count):
+    async with asyncio.timeout(10):
+        while True:
+            records = api.execution_log.get_recent()
+            finished = [r for r in records if r["status"] != "running"]
+            if len(finished) >= count:
+                return finished
+            await asyncio.sleep(0.05)
+
+
+async def test_run_now_queues_a_scheduler_job_that_runs(tmp_path):
+    async with running_api(tmp_path) as api:
+        await add_hourly(api, job_params={"n": 5})
+        # Not started yet: the job waits in the store, so it can be looked at.
+        response = await api.client.post("/api/schedules/hourly/run")
+        (queued,) = await api.scheduler.get_jobs()
+
+        await api.scheduler.start_in_background()
+        (record,) = await wait_for_finished_runs(api, 1)
+        history = await api.client.get("/api/executions", params={"job_id": "hourly"})
+        stored = await api.scheduler.get_schedule("hourly")
+
+    assert response.status_code == 202
+    assert response.json() == {
+        "status": "queued",
+        "schedule_id": "hourly",
+        "job_id": str(queued.id),
+    }
+    assert queued.task_id == JOB_EXECUTOR_TASK_ID
+    assert list(queued.args) == ["alpha", "echo", {"n": 5}, "hourly"]
+    assert queued.metadata == {"manual_run_of": "hourly"}
+
+    # The run is in the history under the schedule's id, like a scheduled
+    # one, and carries the scheduler's job id as its run id.
+    assert record["status"] == "success"
+    assert history.json()["count"] == 1
+    assert history.json()["records"][0]["run_id"] == str(queued.id)
+    assert history.json()["records"][0]["result"] == {
+        "success": True, "method": "echo", "params": {"n": 5},
+    }
+    # The schedule's own timing is untouched by a run by hand.
+    assert stored.last_fire_time is None
+
+
+async def test_run_now_runs_a_paused_schedule_and_leaves_it_paused(tmp_path):
+    async with running_api(tmp_path) as api:
+        await add_hourly(api)
+        await api.client.post("/api/schedules/hourly/pause")
+        await api.scheduler.start_in_background()
+        response = await api.client.post("/api/schedules/hourly/run")
+        (record,) = await wait_for_finished_runs(api, 1)
+        stored = await api.scheduler.get_schedule("hourly")
+    assert response.status_code == 202
+    assert (record["job_id"], record["status"]) == ("hourly", "success")
+    assert stored.paused is True
+
+
+async def test_a_paused_schedule_produces_no_run(tmp_path):
+    """Two schedules fire every 0.2 s; the paused one runs nothing until resumed."""
+    async with running_api(tmp_path) as api:
+        for schedule_id in ("running", "held"):
+            await api.client.post(
+                "/api/schedule",
+                json=schedule(
+                    {"type": "interval", "seconds": 0.2}, job_id=schedule_id
+                ),
+            )
+        paused = await api.client.post("/api/schedules/held/pause")
+        assert paused.status_code == 200
+
+        await api.scheduler.start_in_background()
+        await wait_for_finished_runs(api, 3)
+        await asyncio.sleep(0.5)
+        while_paused = {r["job_id"] for r in api.execution_log.get_recent()}
+        held_while_paused = await api.scheduler.get_schedule("held")
+
+        await api.client.post("/api/schedules/held/resume")
+        async with asyncio.timeout(10):
+            while not any(
+                r["job_id"] == "held" for r in api.execution_log.get_recent()
+            ):
+                await asyncio.sleep(0.05)
+
+    assert while_paused == {"running"}
+    assert held_while_paused.last_fire_time is None
 
 
 # --- Removing a schedule --------------------------------------------------------

@@ -918,6 +918,32 @@
         "title": "RunNowResponse",
         "type": "object"
       },
+      "RunQueuedResponse": {
+        "description": "A run of a schedule's job, handed to the scheduler to start at once.",
+        "properties": {
+          "job_id": {
+            "description": "The scheduler's id for the job. The run appears in the execution history under the schedule's id.",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "schedule_id": {
+            "title": "Schedule Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "queued",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "schedule_id",
+          "job_id"
+        ],
+        "title": "RunQueuedResponse",
+        "type": "object"
+      },
       "ScheduleCreatedResponse": {
         "properties": {
           "job_id": {
@@ -983,7 +1009,30 @@
         "type": "object"
       },
       "ScheduleRequest": {
+        "description": "A schedule to add.\n\nThe last three fields are always handed to APScheduler as given, so a\nschedule never takes a setting from a default nobody chose. Left out,\neach is what APScheduler's own default came to for this server before\nthe fields existed.",
         "properties": {
+          "coalesce": {
+            "default": "latest",
+            "description": "What to do when several run times fell due while none could run: run once for the `earliest` or the `latest` of them, or run `all`.",
+            "enum": [
+              "earliest",
+              "latest",
+              "all"
+            ],
+            "title": "Coalesce",
+            "type": "string"
+          },
+          "conflict_policy": {
+            "default": "do_nothing",
+            "description": "What to do when a schedule with this id exists: `replace` it, keep it and do nothing, or refuse with a 409 (`exception`).",
+            "enum": [
+              "replace",
+              "do_nothing",
+              "exception"
+            ],
+            "title": "Conflict Policy",
+            "type": "string"
+          },
           "handler_id": {
             "minLength": 1,
             "title": "Handler Id",
@@ -1010,6 +1059,19 @@
             "additionalProperties": true,
             "title": "Job Params",
             "type": "object"
+          },
+          "misfire_grace_time": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many seconds late a run may still start, after the server was down or busy at its time. A run later than that is skipped. Null means no limit.",
+            "title": "Misfire Grace Time"
           },
           "trigger": {
             "discriminator": {
@@ -1058,9 +1120,43 @@
             "description": "Handler id, method name, parameters and job id, in that order.",
             "title": "Args"
           },
+          "coalesce": {
+            "enum": [
+              "earliest",
+              "latest",
+              "all"
+            ],
+            "title": "Coalesce",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "last_fire_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the schedule last fired. Null if it never has.",
+            "title": "Last Fire Time"
+          },
+          "misfire_grace_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds a run may start late. Null means no limit.",
+            "title": "Misfire Grace Time"
           },
           "next_fire_time": {
             "anyOf": [
@@ -1074,6 +1170,11 @@
             ],
             "title": "Next Fire Time"
           },
+          "paused": {
+            "description": "A paused schedule fires no run until it is resumed.",
+            "title": "Paused",
+            "type": "boolean"
+          },
           "trigger": {
             "description": "The trigger as APScheduler prints it.",
             "title": "Trigger",
@@ -1083,8 +1184,12 @@
         "required": [
           "id",
           "next_fire_time",
+          "last_fire_time",
+          "paused",
           "trigger",
-          "args"
+          "args",
+          "misfire_grace_time",
+          "coalesce"
         ],
         "title": "ScheduleSummary",
         "type": "object"
@@ -1554,6 +1659,16 @@
             },
             "description": "The handler is not registered."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A schedule has this id and `conflict_policy` is `exception`."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1651,6 +1766,165 @@
           }
         },
         "summary": "Remove Schedule",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/api/schedules/{schedule_id}/pause": {
+      "post": {
+        "description": "Stop a schedule firing until it is resumed. Pausing a paused schedule changes nothing.",
+        "operationId": "pause_schedule_api_schedules__schedule_id__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No schedule has this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause Schedule",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/api/schedules/{schedule_id}/resume": {
+      "post": {
+        "description": "Let a paused schedule fire again, from now on.\n\nA run time that passed while the schedule was paused is not made up:\nthe schedule's next run is its first run time from now.",
+        "operationId": "resume_schedule_api_schedules__schedule_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No schedule has this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Schedule",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/api/schedules/{schedule_id}/run": {
+      "post": {
+        "description": "Run a schedule's job once, now, as a scheduler job like any other.\n\nThe job is handed to the scheduler and the request does not wait for\nit. The schedule's own run times are unchanged, and a paused schedule\ncan be run this way.",
+        "operationId": "run_schedule_now_api_schedules__schedule_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunQueuedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No schedule has this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Schedule Now",
         "tags": [
           "schedules"
         ]
