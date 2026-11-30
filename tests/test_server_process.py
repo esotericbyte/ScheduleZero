@@ -178,11 +178,14 @@ def test_health_answers_for_the_scheduler_and_the_store(tmp_path):
     with running_server(tmp_path) as server:
         response = requests.get(f"{server.url}/api/health", timeout=5)
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert body.pop("checked_at")
+    assert body == {
         "status": "ok",
         "service": "ScheduleZero",
         "scheduler": "started",
         "store": "ok",
+        "schedules": [],
     }
 
 
@@ -240,6 +243,8 @@ def test_handler_list_does_not_hold_up_other_requests(tmp_path):
             "address": registry["silent"]["address"],
             "methods": ["anything"],
             "status": "Disconnected",
+            "protocol": 1,
+            "runs_in_flight": 0,
         }
     ]
 
