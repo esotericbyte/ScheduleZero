@@ -13,6 +13,7 @@ from fastapi import Depends, Request
 from ..handler_registry import RegistryManager
 from ..job_execution_log import JobExecutionLog
 from ..job_executor import JobExecutor
+from ..run_tracker import RunTracker
 from ..zmq_client import ZMQClient
 
 # The task the server registers with APScheduler; every schedule runs it.
@@ -39,6 +40,11 @@ def get_job_executor(request: Request) -> JobExecutor:
 
 def get_execution_log(request: Request) -> JobExecutionLog:
     return request.app.state.execution_log
+
+
+def get_run_tracker(request: Request) -> RunTracker:
+    """The runs the executor is waiting on."""
+    return request.app.state.job_executor.runs
 
 
 def get_config(request: Request) -> dict[str, Any]:
@@ -71,5 +77,6 @@ SchedulerDep = Annotated[AsyncScheduler, Depends(get_scheduler)]
 RegistryDep = Annotated[RegistryManager, Depends(get_registry)]
 JobExecutorDep = Annotated[JobExecutor, Depends(get_job_executor)]
 ExecutionLogDep = Annotated[JobExecutionLog, Depends(get_execution_log)]
+RunTrackerDep = Annotated[RunTracker, Depends(get_run_tracker)]
 ConfigDep = Annotated[dict[str, Any], Depends(get_config)]
 HandlerProbeDep = Annotated[Callable[[str], bool], Depends(get_handler_probe)]

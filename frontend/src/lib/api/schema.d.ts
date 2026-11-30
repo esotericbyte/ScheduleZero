@@ -154,9 +154,36 @@ export interface paths {
         };
         /**
          * Health
-         * @description Say whether jobs can run: the scheduler is started and its store answers.
+         * @description Say whether jobs can run, and how each schedule's last run went.
+         *
+         *     Jobs can run when the scheduler is started and its store answers.
          */
         get: operations["health_api_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Jobs
+         * @description Every job in the store: the runs that are due or under way.
+         *
+         *     A job's id is the run identity of its dispatch, so its state comes from
+         *     the execution log's record of that run. A run of a schedule started by
+         *     hand is a scheduler job and is listed; a call through ``/api/run_now``
+         *     is not, and only the execution log has it.
+         */
+        get: operations["list_jobs_api_jobs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -598,13 +625,30 @@ export interface components {
             /** Methods */
             methods: string[];
             /**
+             * Protocol
+             * @description What the handler said of itself when it registered: 2 acknowledges a job and reports its completion, 1 answers with the result.
+             */
+            protocol: number;
+            /**
+             * Runs In Flight
+             * @description Runs sent to this handler that the server is still waiting on.
+             */
+            runs_in_flight: number;
+            /**
              * Status
+             * @description `Connected`: the handler answered a ping just now. `Busy`: it did not answer, and the server is waiting on a run it sent there; a handler that answers with the result serves one request at a time, so it cannot answer a ping while it works. `Disconnected`: it did not answer, and nothing is waited on there.
              * @enum {string}
              */
-            status: "Connected" | "Disconnected";
+            status: "Connected" | "Busy" | "Disconnected";
         };
         /** HandlerListResponse */
         HandlerListResponse: {
+            /**
+             * Checked At
+             * Format: date-time
+             * @description When the handlers were pinged.
+             */
+            checked_at: string;
             /** Handlers */
             handlers: components["schemas"]["HandlerInfo"][];
         };
@@ -614,11 +658,22 @@ export interface components {
          */
         HealthResponse: {
             /**
+             * Checked At
+             * Format: date-time
+             * @description When the server made these checks.
+             */
+            checked_at: string;
+            /**
              * Scheduler
              * @description The scheduler's run state. Only `started` is healthy.
              * @enum {string}
              */
             scheduler: "starting" | "started" | "stopping" | "stopped";
+            /**
+             * Schedules
+             * @description Every schedule in the store with its last outcome, from the in-memory execution log. Null when the store did not answer.
+             */
+            schedules: components["schemas"]["ScheduleHealth"][] | null;
             /** Service */
             service: string;
             /**
@@ -684,6 +739,80 @@ export interface components {
              */
             weeks: number;
         };
+        /**
+         * JobInfo
+         * @description A job in the scheduler's store: one run of a schedule, due or under way.
+         */
+        JobInfo: {
+            /**
+             * Acquired By
+             * @description The scheduler that has taken the job to run, if one has.
+             */
+            acquired_by: string | null;
+            /** Acquired Until */
+            acquired_until: string | null;
+            /**
+             * Attempt Number
+             * @description Which delivery attempt is under way, once the job is dispatched.
+             */
+            attempt_number: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Dispatched At
+             * @description When the server dispatched the run.
+             */
+            dispatched_at: string | null;
+            /**
+             * Handler Id
+             * @description The handler the job calls, when its arguments name one.
+             */
+            handler_id: string | null;
+            /**
+             * Id
+             * @description APScheduler's job id. It is also the run identity the server sends the handler and the handler returns in its completion report.
+             */
+            id: string;
+            /**
+             * In Flight
+             * @description The server's dispatch is waiting on this run: delivering it, or waiting for the handler to say how it ended.
+             */
+            in_flight: boolean;
+            /**
+             * Manual Run Of
+             * @description For a run started with `POST /api/schedules/{schedule_id}/run`, the schedule whose job it runs.
+             */
+            manual_run_of: string | null;
+            /** Max Attempts */
+            max_attempts: number | null;
+            /** Method Name */
+            method_name: string | null;
+            /**
+             * Schedule Id
+             * @description The schedule that fired the job. Null for a run started by hand.
+             */
+            schedule_id: string | null;
+            /** Scheduled Fire Time */
+            scheduled_fire_time: string | null;
+            /**
+             * State
+             * @description `pending`: no scheduler has taken the job yet. `acquired`: a scheduler has taken it and the server has not dispatched it. `running`: dispatched, and the server is waiting on the handler. `retry`: a delivery failed and the request is being sent again. The last three are a run that has ended and whose job is about to leave the store.
+             * @enum {string}
+             */
+            state: "pending" | "acquired" | "running" | "retry" | "success" | "error" | "abandoned";
+            /** Task Id */
+            task_id: string;
+        };
+        /** JobListResponse */
+        JobListResponse: {
+            /** Count */
+            count: number;
+            /** Jobs */
+            jobs: components["schemas"]["JobInfo"][];
+        };
         /** RunNowRequest */
         RunNowRequest: {
             /** Handler Id */
@@ -734,6 +863,42 @@ export interface components {
              * @constant
              */
             status: "success";
+        };
+        /**
+         * ScheduleHealth
+         * @description One schedule, and how its last run went.
+         */
+        ScheduleHealth: {
+            /** Id */
+            id: string;
+            /** @description Null when the execution log holds no run of this schedule: it has not run since the server started, or its runs have been pushed out of the log, or the log was cleared. */
+            last_run: components["schemas"]["ScheduleLastRun"] | null;
+            /** Next Fire Time */
+            next_fire_time: string | null;
+        };
+        /**
+         * ScheduleLastRun
+         * @description The newest run of a schedule that the execution log still holds.
+         */
+        ScheduleLastRun: {
+            /** Completed At */
+            completed_at: string | null;
+            /** Error */
+            error: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             * @description When the server dispatched the run.
+             */
+            started_at: string;
+            /**
+             * Status
+             * @description `running` and `retry` are a run still in flight; the others are how it ended.
+             * @enum {string}
+             */
+            status: "running" | "success" | "error" | "retry" | "abandoned";
         };
         /** ScheduleListResponse */
         ScheduleListResponse: {
@@ -1055,6 +1220,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    list_jobs_api_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobListResponse"];
                 };
             };
         };

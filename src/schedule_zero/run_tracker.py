@@ -140,6 +140,19 @@ class RunTracker:
             run = self._runs.get(run_id)
             return run is not None and run.state is _State.WAITED_FOR
 
+    def waited_for(self) -> dict[str, str]:
+        """Every run a coroutine is waiting for, as run id to handler id.
+
+        A run is waited for from just before its request is sent until it is
+        completed or released, so this includes runs still being delivered.
+        """
+        with self._lock:
+            return {
+                run_id: run.handler_id
+                for run_id, run in self._runs.items()
+                if run.state is _State.WAITED_FOR
+            }
+
     def complete(self, report: CompletionReport) -> Receipt:
         """Take in a report: decide, write, and wake whoever waits."""
         with self._lock:

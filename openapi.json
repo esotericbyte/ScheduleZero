@@ -712,9 +712,21 @@
             "title": "Methods",
             "type": "array"
           },
+          "protocol": {
+            "description": "What the handler said of itself when it registered: 2 acknowledges a job and reports its completion, 1 answers with the result.",
+            "title": "Protocol",
+            "type": "integer"
+          },
+          "runs_in_flight": {
+            "description": "Runs sent to this handler that the server is still waiting on.",
+            "title": "Runs In Flight",
+            "type": "integer"
+          },
           "status": {
+            "description": "`Connected`: the handler answered a ping just now. `Busy`: it did not answer, and the server is waiting on a run it sent there; a handler that answers with the result serves one request at a time, so it cannot answer a ping while it works. `Disconnected`: it did not answer, and nothing is waited on there.",
             "enum": [
               "Connected",
+              "Busy",
               "Disconnected"
             ],
             "title": "Status",
@@ -725,13 +737,21 @@
           "id",
           "address",
           "methods",
-          "status"
+          "status",
+          "protocol",
+          "runs_in_flight"
         ],
         "title": "HandlerInfo",
         "type": "object"
       },
       "HandlerListResponse": {
         "properties": {
+          "checked_at": {
+            "description": "When the handlers were pinged.",
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
           "handlers": {
             "items": {
               "$ref": "#/components/schemas/HandlerInfo"
@@ -741,7 +761,8 @@
           }
         },
         "required": [
-          "handlers"
+          "handlers",
+          "checked_at"
         ],
         "title": "HandlerListResponse",
         "type": "object"
@@ -749,6 +770,12 @@
       "HealthResponse": {
         "description": "What ``/api/health`` answers, with 200 when ``status`` is ``ok`` and 503 otherwise.",
         "properties": {
+          "checked_at": {
+            "description": "When the server made these checks.",
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
           "scheduler": {
             "description": "The scheduler's run state. Only `started` is healthy.",
             "enum": [
@@ -759,6 +786,21 @@
             ],
             "title": "Scheduler",
             "type": "string"
+          },
+          "schedules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScheduleHealth"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every schedule in the store with its last outcome, from the in-memory execution log. Null when the store did not answer.",
+            "title": "Schedules"
           },
           "service": {
             "title": "Service",
@@ -786,7 +828,9 @@
           "status",
           "service",
           "scheduler",
-          "store"
+          "store",
+          "checked_at",
+          "schedules"
         ],
         "title": "HealthResponse",
         "type": "object"
@@ -867,6 +911,203 @@
           "type"
         ],
         "title": "IntervalTriggerSpec",
+        "type": "object"
+      },
+      "JobInfo": {
+        "description": "A job in the scheduler's store: one run of a schedule, due or under way.",
+        "properties": {
+          "acquired_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scheduler that has taken the job to run, if one has.",
+            "title": "Acquired By"
+          },
+          "acquired_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acquired Until"
+          },
+          "attempt_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which delivery attempt is under way, once the job is dispatched.",
+            "title": "Attempt Number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dispatched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the server dispatched the run.",
+            "title": "Dispatched At"
+          },
+          "handler_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handler the job calls, when its arguments name one.",
+            "title": "Handler Id"
+          },
+          "id": {
+            "description": "APScheduler's job id. It is also the run identity the server sends the handler and the handler returns in its completion report.",
+            "title": "Id",
+            "type": "string"
+          },
+          "in_flight": {
+            "description": "The server's dispatch is waiting on this run: delivering it, or waiting for the handler to say how it ended.",
+            "title": "In Flight",
+            "type": "boolean"
+          },
+          "manual_run_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a run started with `POST /api/schedules/{schedule_id}/run`, the schedule whose job it runs.",
+            "title": "Manual Run Of"
+          },
+          "max_attempts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Attempts"
+          },
+          "method_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Name"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The schedule that fired the job. Null for a run started by hand.",
+            "title": "Schedule Id"
+          },
+          "scheduled_fire_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Fire Time"
+          },
+          "state": {
+            "description": "`pending`: no scheduler has taken the job yet. `acquired`: a scheduler has taken it and the server has not dispatched it. `running`: dispatched, and the server is waiting on the handler. `retry`: a delivery failed and the request is being sent again. The last three are a run that has ended and whose job is about to leave the store.",
+            "enum": [
+              "pending",
+              "acquired",
+              "running",
+              "retry",
+              "success",
+              "error",
+              "abandoned"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "schedule_id",
+          "manual_run_of",
+          "handler_id",
+          "method_name",
+          "scheduled_fire_time",
+          "created_at",
+          "acquired_by",
+          "acquired_until",
+          "state",
+          "attempt_number",
+          "max_attempts",
+          "dispatched_at",
+          "in_flight"
+        ],
+        "title": "JobInfo",
+        "type": "object"
+      },
+      "JobListResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobInfo"
+            },
+            "title": "Jobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs",
+          "count"
+        ],
+        "title": "JobListResponse",
         "type": "object"
       },
       "RunNowRequest": {
@@ -961,6 +1202,111 @@
           "job_id"
         ],
         "title": "ScheduleCreatedResponse",
+        "type": "object"
+      },
+      "ScheduleHealth": {
+        "description": "One schedule, and how its last run went.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleLastRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the execution log holds no run of this schedule: it has not run since the server started, or its runs have been pushed out of the log, or the log was cleared."
+          },
+          "next_fire_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fire Time"
+          }
+        },
+        "required": [
+          "id",
+          "next_fire_time",
+          "last_run"
+        ],
+        "title": "ScheduleHealth",
+        "type": "object"
+      },
+      "ScheduleLastRun": {
+        "description": "The newest run of a schedule that the execution log still holds.",
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "started_at": {
+            "description": "When the server dispatched the run.",
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "description": "`running` and `retry` are a run still in flight; the others are how it ended.",
+            "enum": [
+              "running",
+              "success",
+              "error",
+              "retry",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "started_at",
+          "completed_at",
+          "error"
+        ],
+        "title": "ScheduleLastRun",
         "type": "object"
       },
       "ScheduleListResponse": {
@@ -1512,7 +1858,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "Say whether jobs can run: the scheduler is started and its store answers.",
+        "description": "Say whether jobs can run, and how each schedule's last run went.\n\nJobs can run when the scheduler is started and its store answers.",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -1539,6 +1885,28 @@
         "summary": "Health",
         "tags": [
           "server"
+        ]
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "description": "Every job in the store: the runs that are due or under way.\n\nA job's id is the run identity of its dispatch, so its state comes from\nthe execution log's record of that run. A run of a schedule started by\nhand is a scheduler job and is listed; a call through ``/api/run_now``\nis not, and only the execution log has it.",
+        "operationId": "list_jobs_api_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Jobs",
+        "tags": [
+          "jobs"
         ]
       }
     },

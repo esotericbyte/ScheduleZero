@@ -17,7 +17,7 @@ from ..handler_registry import RegistryManager
 from ..job_execution_log import JobExecutionLog
 from ..job_executor import JobExecutor
 from ..logging_config import get_logger
-from .routers import about, executions, handlers, health, schedules
+from .routers import about, executions, handlers, health, jobs, schedules
 
 logger = get_logger(__name__, component="WebApp")
 
@@ -33,7 +33,7 @@ def _new_app() -> FastAPI:
         summary="Schedule and run jobs on remote handlers.",
         version=version("schedule-zero"),
     )
-    for module in (health, about, handlers, schedules, executions):
+    for module in (health, about, handlers, jobs, schedules, executions):
         app.include_router(module.router)
     return app
 

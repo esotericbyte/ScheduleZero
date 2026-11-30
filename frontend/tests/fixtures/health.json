@@ -1,0 +1,63 @@
+{
+	"status": "ok",
+	"service": "ScheduleZero",
+	"scheduler": "started",
+	"store": "ok",
+	"checked_at": "2026-11-30T23:36:31.438155Z",
+	"schedules": [
+		{
+			"id": "archive-export",
+			"next_fire_time": "2026-12-01T00:36:22.812627Z",
+			"last_run": {
+				"run_id": "087780c2-a747-40d0-b025-11462c312b2e",
+				"status": "running",
+				"started_at": "2026-11-30T23:36:22.878686Z",
+				"completed_at": null,
+				"error": null
+			}
+		},
+		{
+			"id": "digest-hourly",
+			"next_fire_time": "2026-12-01T00:36:22.745205Z",
+			"last_run": {
+				"run_id": "cf7d1705-cc72-4767-99de-967c95039b28",
+				"status": "success",
+				"started_at": "2026-11-30T23:36:22.789550Z",
+				"completed_at": "2026-11-30T23:36:22.792060Z",
+				"error": null
+			}
+		},
+		{
+			"id": "invoice-rollup",
+			"next_fire_time": "2026-12-01T00:36:22.790564Z",
+			"last_run": {
+				"run_id": "36b0c59d-0aa2-4479-94d6-ce169228e152",
+				"status": "error",
+				"started_at": "2026-11-30T23:36:22.822065Z",
+				"completed_at": "2026-11-30T23:36:22.825154Z",
+				"error": "Handler returned error: the job went wrong"
+			}
+		},
+		{
+			"id": "nightly-cleanup",
+			"next_fire_time": "2026-12-02T02:30:00Z",
+			"last_run": null
+		},
+		{
+			"id": "quarter-close",
+			"next_fire_time": "2027-01-01T06:00:00Z",
+			"last_run": null
+		},
+		{
+			"id": "warehouse-rebuild",
+			"next_fire_time": "2026-12-01T00:36:22.801139Z",
+			"last_run": {
+				"run_id": "b8fc1243-54f3-42e0-96a7-59b90888954f",
+				"status": "running",
+				"started_at": "2026-11-30T23:36:22.871093Z",
+				"completed_at": null,
+				"error": null
+			}
+		}
+	]
+}

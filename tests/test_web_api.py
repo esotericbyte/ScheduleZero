@@ -29,9 +29,12 @@ from schedule_zero.web.app import create_app
 from schedule_zero.web.dependencies import JOB_EXECUTOR_TASK_ID, get_handler_probe
 from schedule_zero.web.openapi import render_openapi
 from schedule_zero.web.routers import health as health_router
+from schedule_zero.web.schemas import HealthResponse, ScheduleHealth, ScheduleLastRun
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 COMMITTED_OPENAPI = REPO_ROOT / "openapi.json"
+# A recorded answer of /api/health that the interface's health panel is tested against.
+HEALTH_FIXTURE = REPO_ROOT / "frontend" / "tests" / "fixtures" / "health.json"
 
 LIVE_ADDRESS = "tcp://127.0.0.1:59001"
 DEAD_ADDRESS = "tcp://127.0.0.1:59002"
@@ -44,6 +47,7 @@ ROUTES = {
     ("GET", "/api/config"),
     ("GET", "/about.json"),
     ("GET", "/api/handlers"),
+    ("GET", "/api/jobs"),
     ("POST", "/api/schedule"),
     ("POST", "/api/run_now"),
     ("GET", "/api/schedules"),
@@ -65,6 +69,10 @@ class StubHandlerExchange:
     acknowledgement does, so no completion report is involved.
     """
 
+    # What a request for ``hold`` waits on before it is answered, so that a
+    # test can look at a run while it is in flight.
+    gate: asyncio.Event | None = None
+
     def __init__(self, address):
         self.address = address
 
@@ -75,6 +83,8 @@ class StubHandlerExchange:
         method, params = self.request["method"], self.request["params"]
         if method == "fail":
             return {"success": False, "error": "boom"}
+        if method == "hold":
+            await StubHandlerExchange.gate.wait()
         return {"success": True, "method": method, "params": params}
 
     def close(self):
@@ -88,6 +98,7 @@ class Api:
     scheduler: AsyncScheduler
     registry: RegistryManager
     execution_log: JobExecutionLog
+    job_executor: JobExecutor
 
 
 @asynccontextmanager
@@ -96,8 +107,9 @@ async def running_api(tmp_path):
     registry = RegistryManager(registry_path=str(tmp_path / "handler_registry.yaml"))
     registry.registry["alpha"] = {
         "address": LIVE_ADDRESS,
-        "methods": ["echo", "fail"],
+        "methods": ["echo", "fail", "hold"],
         "client": None,
+        "protocol": 2,
     }
     registry.registry["beta"] = {
         "address": DEAD_ADDRESS,
@@ -131,7 +143,7 @@ async def running_api(tmp_path):
         async with httpx.AsyncClient(
             transport=transport, base_url="http://schedulezero.test"
         ) as client:
-            yield Api(client, app, scheduler, registry, execution_log)
+            yield Api(client, app, scheduler, registry, execution_log, job_executor)
 
 
 def job(**overrides):
@@ -142,6 +154,15 @@ def job(**overrides):
 
 def schedule(trigger, **overrides):
     return job(trigger=trigger, **overrides)
+
+
+def checked(body):
+    """The body without its ``checked_at``, which must be a UTC time of now."""
+    body = dict(body)
+    checked_at = datetime.fromisoformat(body.pop("checked_at"))
+    assert checked_at.utcoffset() == timedelta(0)
+    assert abs(datetime.now(timezone.utc) - checked_at) < timedelta(seconds=30)
+    return body
 
 
 def error_locations(response):
@@ -179,11 +200,12 @@ async def test_health(tmp_path):
         await api.scheduler.start_in_background()
         response = await api.client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {
+    assert checked(response.json()) == {
         "status": "ok",
         "service": "ScheduleZero",
         "scheduler": "started",
         "store": "ok",
+        "schedules": [],
     }
 
 
@@ -191,11 +213,12 @@ async def test_health_is_503_before_the_scheduler_is_started(tmp_path):
     async with running_api(tmp_path) as api:
         response = await api.client.get("/api/health")
     assert response.status_code == 503
-    assert response.json() == {
+    assert checked(response.json()) == {
         "status": "unavailable",
         "service": "ScheduleZero",
         "scheduler": "stopped",
         "store": "ok",
+        "schedules": [],
     }
 
 
@@ -210,11 +233,12 @@ async def test_health_turns_503_with_the_scheduler_stopped(tmp_path):
 
     assert while_started.status_code == 200
     assert after_stop.status_code == 503
-    assert after_stop.json() == {
+    assert checked(after_stop.json()) == {
         "status": "unavailable",
         "service": "ScheduleZero",
         "scheduler": "stopped",
         "store": "ok",
+        "schedules": [],
     }
 
 
@@ -234,12 +258,40 @@ async def test_health_is_503_when_the_store_does_not_answer(tmp_path, monkeypatc
         monkeypatch.setattr(type(api.scheduler.data_store), "get_tasks", get_tasks)
         response = await api.client.get("/api/health")
     assert response.status_code == 503
-    assert response.json() == {
+    assert checked(response.json()) == {
         "status": "unavailable",
         "service": "ScheduleZero",
         "scheduler": "started",
         "store": "unreachable",
+        "schedules": None,
     }
+
+
+def test_the_health_panels_fixture_is_an_answer_of_this_api():
+    """The interface's health panel is tested against a recorded answer of
+    /api/health. It must be one this API can give: every field the schema
+    has and no other, at every level."""
+    recorded = json.loads(HEALTH_FIXTURE.read_text(encoding="utf-8"))
+    HealthResponse.model_validate(recorded)
+    assert set(recorded) == set(HealthResponse.model_fields)
+    assert recorded["schedules"]
+    for entry in recorded["schedules"]:
+        assert set(entry) == set(ScheduleHealth.model_fields)
+        if entry["last_run"] is not None:
+            assert set(entry["last_run"]) == set(ScheduleLastRun.model_fields)
+
+
+async def test_the_health_panels_fixture_has_the_shape_of_a_live_answer(tmp_path):
+    recorded = json.loads(HEALTH_FIXTURE.read_text(encoding="utf-8"))
+    async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
+        await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "interval", "hours": 1, "start_time": "2099-01-01T00:00:00Z"}, job_id="w"),
+        )
+        live = (await api.client.get("/api/health")).json()
+    assert set(live) == set(recorded)
+    assert set(live["schedules"][0]) == set(recorded["schedules"][0])
 
 
 async def test_config_is_served_as_given(tmp_path):
@@ -265,19 +317,23 @@ async def test_handlers_lists_the_registry_with_liveness(tmp_path):
     async with running_api(tmp_path) as api:
         response = await api.client.get("/api/handlers")
     assert response.status_code == 200
-    assert response.json() == {
+    assert checked(response.json()) == {
         "handlers": [
             {
                 "id": "alpha",
                 "address": LIVE_ADDRESS,
-                "methods": ["echo", "fail"],
+                "methods": ["echo", "fail", "hold"],
                 "status": "Connected",
+                "protocol": 2,
+                "runs_in_flight": 0,
             },
             {
                 "id": "beta",
                 "address": DEAD_ADDRESS,
                 "methods": ["echo"],
                 "status": "Disconnected",
+                "protocol": 1,
+                "runs_in_flight": 0,
             },
         ]
     }
@@ -304,6 +360,172 @@ async def test_handler_probe_runs_off_the_event_loop_and_outside_the_lock(tmp_pa
     for thread, lock_was_free in seen:
         assert thread is not threading.current_thread()
         assert lock_was_free
+
+
+async def test_a_silent_handler_with_a_run_in_flight_is_busy(tmp_path):
+    # A handler that answers with the result serves one request at a time,
+    # so a ping it cannot answer while it works does not make it dead.
+    async with running_api(tmp_path) as api:
+        api.job_executor.runs.open("run-on-beta", "beta")
+        busy = await api.client.get("/api/handlers")
+        api.job_executor.runs.release("run-on-beta")
+        released = await api.client.get("/api/handlers")
+
+    beta = {handler["id"]: handler for handler in busy.json()["handlers"]}["beta"]
+    assert (beta["status"], beta["runs_in_flight"]) == ("Busy", 1)
+    beta = {handler["id"]: handler for handler in released.json()["handlers"]}["beta"]
+    assert (beta["status"], beta["runs_in_flight"]) == ("Disconnected", 0)
+
+
+async def test_handlers_are_probed_at_once_and_not_in_turn(tmp_path):
+    both_probing = threading.Barrier(2, timeout=5)
+
+    async with running_api(tmp_path) as api:
+
+        def probe(address):
+            # Each probe waits for the other; probed in turn, this times out.
+            both_probing.wait()
+            return True
+
+        api.app.dependency_overrides[get_handler_probe] = lambda: probe
+        response = await api.client.get("/api/handlers")
+
+    assert [handler["status"] for handler in response.json()["handlers"]] == [
+        "Connected",
+        "Connected",
+    ]
+
+
+# --- Jobs ---------------------------------------------------------------------
+
+async def until(condition, within=10):
+    async with asyncio.timeout(within):
+        while not (value := condition()):
+            await asyncio.sleep(0.02)
+    return value
+
+
+async def test_jobs_of_an_empty_store(tmp_path):
+    async with running_api(tmp_path) as api:
+        response = await api.client.get("/api/jobs")
+    assert response.status_code == 200
+    assert response.json() == {"jobs": [], "count": 0}
+
+
+async def test_a_job_nobody_has_taken_is_pending(tmp_path):
+    async with running_api(tmp_path) as api:
+        job_id = await api.scheduler.add_job(
+            JOB_EXECUTOR_TASK_ID, args=["alpha", "echo", {}, "by-hand"]
+        )
+        response = await api.client.get("/api/jobs")
+
+    assert response.status_code == 200
+    (listed,) = response.json()["jobs"]
+    assert listed["id"] == str(job_id)
+    assert (listed["task_id"], listed["schedule_id"]) == (JOB_EXECUTOR_TASK_ID, None)
+    assert listed["manual_run_of"] is None
+    assert (listed["handler_id"], listed["method_name"]) == ("alpha", "echo")
+    assert (listed["state"], listed["acquired_by"], listed["in_flight"]) == ("pending", None, False)
+    assert (listed["attempt_number"], listed["dispatched_at"]) == (None, None)
+
+
+async def test_a_run_started_by_hand_names_its_schedule(tmp_path):
+    async with running_api(tmp_path) as api:
+        await api.client.post(
+            "/api/schedule",
+            json=schedule({"type": "interval", "hours": 1, "start_time": "2099-01-01T00:00:00Z"}, job_id="hourly"),
+        )
+        queued = (await api.client.post("/api/schedules/hourly/run")).json()
+        response = await api.client.get("/api/jobs")
+
+    (listed,) = response.json()["jobs"]
+    assert listed["id"] == queued["job_id"]
+    assert (listed["schedule_id"], listed["manual_run_of"]) == (None, "hourly")
+    assert (listed["handler_id"], listed["state"]) == ("alpha", "pending")
+
+
+async def test_a_job_in_flight_carries_its_run_identity_and_dispatch_state(tmp_path):
+    StubHandlerExchange.gate = asyncio.Event()
+    async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
+        response = await api.client.post(
+            "/api/schedule",
+            json=schedule(
+                {
+                    "type": "date",
+                    "run_date": (datetime.now(timezone.utc) + timedelta(seconds=0.1)).isoformat(),
+                },
+                job_id="held",
+                job_method="hold",
+            ),
+        )
+        assert response.status_code == 201
+        (record,) = await until(lambda: api.execution_log.get_by_job("held"))
+
+        in_flight = await api.client.get("/api/jobs")
+        handlers = await api.client.get("/api/handlers")
+
+        StubHandlerExchange.gate.set()
+        await until(lambda: api.execution_log.get_by_job("held")[0]["status"] == "success")
+        async with asyncio.timeout(10):
+            while (after := (await api.client.get("/api/jobs")).json())["count"]:
+                await asyncio.sleep(0.02)
+        identity = api.scheduler.identity
+
+    (job,) = in_flight.json()["jobs"]
+    assert job["id"] == record["run_id"]
+    assert (job["schedule_id"], job["manual_run_of"]) == ("held", None)
+    assert (job["handler_id"], job["method_name"]) == ("alpha", "hold")
+    assert (job["state"], job["in_flight"]) == ("running", True)
+    assert (job["attempt_number"], job["max_attempts"]) == (1, 1)
+    assert job["acquired_by"] == identity
+    assert datetime.fromisoformat(job["dispatched_at"]) == datetime.fromisoformat(record["started_at"])
+
+    alpha = {handler["id"]: handler for handler in handlers.json()["handlers"]}["alpha"]
+    assert (alpha["status"], alpha["runs_in_flight"]) == ("Connected", 1)
+    assert after == {"jobs": [], "count": 0}
+
+
+# --- Each schedule's last outcome, in the health check ---------------------------------
+
+async def test_health_gives_each_schedules_last_outcome(tmp_path):
+    soon = (datetime.now(timezone.utc) + timedelta(seconds=0.1)).isoformat()
+    # Fires once soon and then not for an hour, so the schedule stays in the store.
+    hourly = {"type": "interval", "hours": 1, "start_time": soon}
+    async with running_api(tmp_path) as api:
+        await api.scheduler.start_in_background()
+        for body in (
+            schedule(hourly, job_id="works"),
+            schedule(hourly, job_id="breaks", job_method="fail"),
+            schedule({"type": "interval", "hours": 1, "start_time": "2099-01-01T00:00:00Z"}, job_id="waits"),
+        ):
+            assert (await api.client.post("/api/schedule", json=body)).status_code == 201
+
+        def ended(job_id):
+            records = api.execution_log.get_by_job(job_id)
+            return records and records[0]["status"] not in ("running", "retry")
+
+        await until(lambda: ended("works") and ended("breaks"))
+        response = await api.client.get("/api/health")
+        runs = {job_id: api.execution_log.get_by_job(job_id)[0] for job_id in ("works", "breaks")}
+
+    assert response.status_code == 200
+    schedules = checked(response.json())["schedules"]
+    assert [entry["id"] for entry in schedules] == ["breaks", "waits", "works"]
+    by_id = {entry["id"]: entry for entry in schedules}
+
+    assert by_id["waits"]["last_run"] is None
+    assert by_id["waits"]["next_fire_time"].startswith("2099-01-01T00:00:00")
+    for job_id, status in (("works", "success"), ("breaks", "error")):
+        last_run = by_id[job_id]["last_run"]
+        assert last_run["status"] == status
+        assert last_run["run_id"] == runs[job_id]["run_id"]
+        assert datetime.fromisoformat(last_run["started_at"]) == datetime.fromisoformat(
+            runs[job_id]["started_at"]
+        )
+        assert by_id[job_id]["next_fire_time"] is not None
+    assert by_id["works"]["last_run"]["error"] is None
+    assert "boom" in by_id["breaks"]["last_run"]["error"]
 
 
 # --- Scheduling ---------------------------------------------------------------

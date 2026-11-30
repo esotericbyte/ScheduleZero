@@ -284,6 +284,22 @@ class JobExecutionLog:
         
         return [record.to_dict() for record in records[:limit]]
     
+    def get_by_run(self, run_id: str) -> Optional[Dict[str, Any]]:
+        """The record of one run, by its identity, while it is in the buffer."""
+        with self._lock:
+            record = self._by_run.get(run_id)
+            return record.to_dict() if record is not None else None
+
+    def latest_by_job(self) -> Dict[str, Dict[str, Any]]:
+        """The newest record of each job id in the buffer, by job id.
+
+        A schedule's runs all carry the schedule's id as their job id, so
+        this is each schedule's last run that the buffer still holds.
+        """
+        with self._lock:
+            latest = {record.job_id: record for record in self._records}
+        return {job_id: record.to_dict() for job_id, record in latest.items()}
+
     def get_by_handler(
         self,
         handler_id: str,

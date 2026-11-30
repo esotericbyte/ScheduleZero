@@ -144,6 +144,36 @@ class ErrorResponse(BaseModel):
 
 # --- Health and configuration -----------------------------------------------
 
+# How a run stands in the execution log.
+ExecutionStatus = Literal["running", "success", "error", "retry", "abandoned"]
+
+
+class ScheduleLastRun(BaseModel):
+    """The newest run of a schedule that the execution log still holds."""
+
+    run_id: str | None
+    status: ExecutionStatus = Field(
+        description="`running` and `retry` are a run still in flight; the others are how it ended."
+    )
+    started_at: datetime = Field(description="When the server dispatched the run.")
+    completed_at: datetime | None
+    error: str | None
+
+
+class ScheduleHealth(BaseModel):
+    """One schedule, and how its last run went."""
+
+    id: str
+    next_fire_time: datetime | None
+    last_run: ScheduleLastRun | None = Field(
+        description=(
+            "Null when the execution log holds no run of this schedule: it has "
+            "not run since the server started, or its runs have been pushed "
+            "out of the log, or the log was cleared."
+        )
+    )
+
+
 class HealthResponse(BaseModel):
     """What ``/api/health`` answers, with 200 when ``status`` is ``ok`` and 503 otherwise."""
 
@@ -155,22 +185,111 @@ class HealthResponse(BaseModel):
     store: Literal["ok", "unreachable"] = Field(
         description="Whether the scheduler's data store answered a query just now."
     )
+    checked_at: datetime = Field(description="When the server made these checks.")
+    schedules: list[ScheduleHealth] | None = Field(
+        description=(
+            "Every schedule in the store with its last outcome, from the "
+            "in-memory execution log. Null when the store did not answer."
+        )
+    )
 
 
 # --- Handlers ---------------------------------------------------------------
 
-HandlerStatus = Literal["Connected", "Disconnected"]
+HandlerStatus = Literal["Connected", "Busy", "Disconnected"]
 
 
 class HandlerInfo(BaseModel):
     id: str
     address: str | None
     methods: list[str]
-    status: HandlerStatus
+    status: HandlerStatus = Field(
+        description=(
+            "`Connected`: the handler answered a ping just now. `Busy`: it did "
+            "not answer, and the server is waiting on a run it sent there; a "
+            "handler that answers with the result serves one request at a "
+            "time, so it cannot answer a ping while it works. "
+            "`Disconnected`: it did not answer, and nothing is waited on there."
+        )
+    )
+    protocol: int = Field(
+        description=(
+            "What the handler said of itself when it registered: 2 acknowledges "
+            "a job and reports its completion, 1 answers with the result."
+        )
+    )
+    runs_in_flight: int = Field(
+        description="Runs sent to this handler that the server is still waiting on."
+    )
 
 
 class HandlerListResponse(BaseModel):
     handlers: list[HandlerInfo]
+    checked_at: datetime = Field(description="When the handlers were pinged.")
+
+
+# --- Jobs -------------------------------------------------------------------
+
+JobState = Literal["pending", "acquired", "running", "retry", "success", "error", "abandoned"]
+
+
+class JobInfo(BaseModel):
+    """A job in the scheduler's store: one run of a schedule, due or under way."""
+
+    id: str = Field(
+        description=(
+            "APScheduler's job id. It is also the run identity the server "
+            "sends the handler and the handler returns in its completion report."
+        )
+    )
+    task_id: str
+    schedule_id: str | None = Field(
+        description="The schedule that fired the job. Null for a run started by hand."
+    )
+    manual_run_of: str | None = Field(
+        description=(
+            "For a run started with `POST /api/schedules/{schedule_id}/run`, "
+            "the schedule whose job it runs."
+        )
+    )
+    handler_id: str | None = Field(
+        description="The handler the job calls, when its arguments name one."
+    )
+    method_name: str | None
+    scheduled_fire_time: datetime | None
+    created_at: datetime
+    acquired_by: str | None = Field(
+        description="The scheduler that has taken the job to run, if one has."
+    )
+    acquired_until: datetime | None
+    state: JobState = Field(
+        description=(
+            "`pending`: no scheduler has taken the job yet. `acquired`: a "
+            "scheduler has taken it and the server has not dispatched it. "
+            "`running`: dispatched, and the server is waiting on the handler. "
+            "`retry`: a delivery failed and the request is being sent again. "
+            "The last three are a run that has ended and whose job is about "
+            "to leave the store."
+        )
+    )
+    attempt_number: int | None = Field(
+        description="Which delivery attempt is under way, once the job is dispatched."
+    )
+    max_attempts: int | None
+    dispatched_at: datetime | None = Field(
+        description="When the server dispatched the run."
+    )
+    in_flight: bool = Field(
+        description=(
+            "The server's dispatch is waiting on this run: delivering it, or "
+            "waiting for the handler to say how it ended."
+        )
+    )
+
+
+class JobListResponse(BaseModel):
+    jobs: list[JobInfo]
+    count: int
 
 
 # --- Schedules --------------------------------------------------------------
@@ -286,9 +405,6 @@ class ScheduleRemovedResponse(BaseModel):
 
 
 # --- Executions (runs) --------------------------------------------------------
-
-ExecutionStatus = Literal["running", "success", "error", "retry", "abandoned"]
-
 
 class ExecutionRecord(BaseModel):
     """One run of a handler method, as the in-memory execution log holds it."""

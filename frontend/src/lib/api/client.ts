@@ -15,6 +15,8 @@ import { describeValidation } from './errors';
 
 import type {
 	HandlerListResponse,
+	HealthResponse,
+	JobListResponse,
 	RunQueuedResponse,
 	ScheduleCreatedResponse,
 	ScheduleListResponse,
@@ -38,11 +40,22 @@ async function errorPayload(response: Response): Promise<ApiErrorPayload> {
 	return {};
 }
 
-async function requestJson<T>(path: string, fetchFn: typeof fetch, init: RequestInit = {}): Promise<T> {
+/**
+ * `answers` are statuses besides 2xx whose body is the answer and not an
+ * error: the health check answers 503 with the same shape as 200.
+ */
+async function requestJson<T>(
+	path: string,
+	fetchFn: typeof fetch,
+	init: RequestInit = {},
+	answers: number[] = []
+): Promise<T> {
 	const headers: Record<string, string> = { accept: 'application/json' };
 	if (init.body !== undefined) headers['content-type'] = 'application/json';
 	const response = await fetchFn(`${base}/api${path}`, { ...init, headers });
-	if (!response.ok) throw new FetchError(response.status, await errorPayload(response));
+	if (!response.ok && !answers.includes(response.status)) {
+		throw new FetchError(response.status, await errorPayload(response));
+	}
 	return (await response.json()) as T;
 }
 
@@ -66,7 +79,7 @@ export function readSchedules(fetchFn: typeof fetch = fetch): Promise<Read<Sched
 	return read(() => getJson<ScheduleListResponse>('/schedules', fetchFn));
 }
 
-/** Every registered handler and its methods, with whether it answers now. */
+/** Every registered handler and its methods, each pinged just now. */
 export function readHandlers(fetchFn: typeof fetch = fetch): Promise<Read<HandlerListResponse>> {
 	return read(() => getJson<HandlerListResponse>('/handlers', fetchFn));
 }
@@ -100,4 +113,14 @@ export function runScheduleNow(id: string, fetchFn: typeof fetch = fetch): Promi
 /** Remove a schedule. */
 export function removeSchedule(id: string, fetchFn: typeof fetch = fetch): Promise<Read<ScheduleRemovedResponse>> {
 	return read(() => requestJson<ScheduleRemovedResponse>(schedulePath(id), fetchFn, { method: 'DELETE' }));
+}
+
+/** Every job in the store, with how far its dispatch has got. */
+export function readJobs(fetchFn: typeof fetch = fetch): Promise<Read<JobListResponse>> {
+	return read(() => getJson<JobListResponse>('/jobs', fetchFn));
+}
+
+/** The health check, healthy or not: a 503 says what is wrong in the same shape. */
+export function readHealth(fetchFn: typeof fetch = fetch): Promise<Read<HealthResponse>> {
+	return read(() => requestJson<HealthResponse>('/health', fetchFn, {}, [503]));
 }

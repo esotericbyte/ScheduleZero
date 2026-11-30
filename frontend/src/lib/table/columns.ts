@@ -5,7 +5,7 @@
  */
 
 /** The colour a status pill is drawn in. */
-export type Tone = 'success' | 'warning' | 'error' | 'surface';
+export type Tone = 'success' | 'progress' | 'warning' | 'error' | 'surface';
 
 /** A value a column sorts by. A missing one sorts last in both directions. */
 export type SortValue = string | number | null;

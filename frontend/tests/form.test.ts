@@ -15,8 +15,8 @@ import {
 } from '../src/lib/schedules/form';
 
 const HANDLERS: HandlerInfo[] = [
-	{ id: 'chimes', address: 'tcp://127.0.0.1:4245', methods: ['ding', 'dong'], status: 'Connected' },
-	{ id: 'reports', address: 'tcp://127.0.0.1:4246', methods: ['pull'], status: 'Disconnected' }
+	{ id: 'chimes', address: 'tcp://127.0.0.1:4245', methods: ['ding', 'dong'], status: 'Connected', protocol: 2, runs_in_flight: 0 },
+	{ id: 'reports', address: 'tcp://127.0.0.1:4246', methods: ['pull'], status: 'Disconnected', protocol: 1, runs_in_flight: 0 }
 ];
 
 function filled(overrides: Partial<ScheduleForm> = {}): ScheduleForm {

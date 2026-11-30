@@ -35,15 +35,9 @@
 	import { TableScroll } from 'app-shell';
 	import type { Snippet } from 'svelte';
 
-	import { searchText, type ColumnSpec, type Tone } from './columns';
+	import StatusPill from '$lib/status/StatusPill.svelte';
 
-	// Whole class names, so the style sheet's scan finds each one.
-	const PILL: Record<Tone, string> = {
-		success: 'preset-tonal-success',
-		warning: 'preset-tonal-warning',
-		error: 'preset-tonal-error',
-		surface: 'preset-tonal-surface'
-	};
+	import { searchText, type ColumnSpec } from './columns';
 
 	interface Props {
 		/** What the table holds, for assistive technology: "Schedules". */
@@ -156,7 +150,7 @@
 		<div class="label preset-tonal">
 			<Search size={16} aria-hidden="true" />
 		</div>
-		<input class="input" type="search" placeholder="Search" aria-label="Search {label}" bind:value={search} />
+		<input class="input min-h-11" type="search" placeholder="Search" aria-label="Search {label}" bind:value={search} />
 	</label>
 	<p class="app-numeric text-sm opacity-75" role="status">{count}</p>
 </div>
@@ -210,7 +204,7 @@
 							<div class={column.nowrap ? 'whitespace-nowrap' : 'max-w-md min-w-64 wrap-anywhere'}>
 								<!-- A span, not <code>: Skeleton draws every <code> as a filled chip. -->
 								{#if column.kind === 'status'}
-									<span class={['badge', PILL[column.tone?.(row.original) ?? 'surface']]}>{column.text(row.original)}</span>
+									<StatusPill tone={column.tone?.(row.original) ?? 'surface'} text={column.text(row.original)} />
 								{:else}
 									<span class={column.kind === 'code' ? 'font-mono text-xs' : 'app-numeric'}>{column.text(row.original)}</span>
 								{/if}

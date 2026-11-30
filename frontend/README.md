@@ -29,13 +29,22 @@ results.
 ## Where things are
 
 1. `src/routes/+layout.svelte` is the shell and the navigation.
-2. `src/routes/schedules/` is the Schedules page.
+2. `src/routes/schedules/`, `jobs/`, `handlers/` and `health/` are the pages, one
+   directory each. Each page's rows and columns are pure functions in a module of
+   the same name under `src/lib/`; the health panel's are in `src/lib/health/panel.ts`.
 3. `src/lib/api/` is the API client and its types.
 4. `src/lib/table/` is the table: `columns.ts` is what a page says about a
    column, and `DataTable.svelte` is the only file that imports the table library.
-5. `src/theme.css` is the colour theme, a stock Skeleton preset. The theme's name
+5. `src/lib/status/` draws a state as a pill in one of the table's tones, in a
+   table cell or anywhere else, and `src/lib/page/` holds the parts the Jobs,
+   Handlers and Health pages share: a header with Refresh, and what a page
+   shows when its data could not be read.
+6. `src/theme.css` is the colour theme, a stock Skeleton preset. The theme's name
    is also `data-theme` on `<html>` in `src/app.html`.
-6. `vendor/` holds the shell's tarball and its provenance.
+7. `tests/fixtures/health.json` is an answer a running server gave to
+   `/api/health`. The health panel is tested against it, and the Python suite
+   holds it to the API's schema; after a change to that schema, record it again.
+8. `vendor/` holds the shell's tarball and its provenance.
 
 ## Serving
 
