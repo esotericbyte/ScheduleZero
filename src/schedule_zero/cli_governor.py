@@ -661,10 +661,12 @@ def main():
     # Handler processes (add based on deployment)
     if deployment_name == "clock":
         import os
-        os.environ["DING_DONG_DEPLOY"] = "true"
+        # The test bed's ding-dong server, in its deploy mode: it registers
+        # as ding-dong-handler on 4245 with the clock server's ZMQ port, 4243.
+        # It plays its sounds unless SCHEDULEZERO_DING_DONG_AUDIO is false.
         gov.add_process(
             "handler-dingdong",
-            ["uv", "run", "python", "tests/ding_dong_handler.py"],
+            ["uv", "run", "--project", "testbed", "sz-testbed", "serve", "--deploy"],
             log_base / "handlers" / "ding-dong-handler" / "process.log"
         )
     

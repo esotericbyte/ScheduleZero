@@ -200,7 +200,10 @@ def serve(
     port: Annotated[int | None, typer.Option(envvar="SCHEDULEZERO_HANDLER_PORT")] = None,
     server_host: Annotated[str, typer.Option(envvar="SCHEDULEZERO_SERVER_HOST")] = "127.0.0.1",
     server_port: Annotated[int | None, typer.Option(envvar="SCHEDULEZERO_SERVER_PORT")] = None,
-    audio: Audio = True,
+    audio: Annotated[
+        bool,
+        typer.Option("--audio/--silent", envvar="SCHEDULEZERO_DING_DONG_AUDIO", help="Play the sounds or only log them."),
+    ] = True,
     log: Log = None,
     pause: Pause = 0.0,
     soundscape: Scape = None,

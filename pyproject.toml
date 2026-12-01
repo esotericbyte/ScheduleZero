@@ -38,7 +38,8 @@ dev = [
     "mkdocs-material (>=9.7.1,<10.0.0)",
     "pytest-asyncio (>=1.3.0,<2.0.0)",
     "psutil (>=7.2.2,<8.0.0)",
-    "httpx (>=0.29.0,<0.30.0)"
+    "httpx (>=0.29.0,<0.30.0)",
+    "typer>=0.29.3,<0.30.0",
 ]
 # pyttsx3 serves only the spoken time announcement of the chime test handler
 # (tests/ding_dong_handler.py). The group is optional: `uv sync` leaves it out.
