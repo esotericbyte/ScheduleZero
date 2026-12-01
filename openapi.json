@@ -374,6 +374,19 @@
       "ExecutionRecord": {
         "description": "One run of a handler method, as the in-memory execution log holds it.",
         "properties": {
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the handler's acknowledgement arrived, by the server's clock. Null until then, and for a handler that answers with the result.",
+            "title": "Acknowledged At"
+          },
           "attempt_number": {
             "description": "Which attempt to deliver the request this is. A delivered request is not sent again.",
             "title": "Attempt Number",
@@ -391,6 +404,19 @@
             ],
             "description": "When the server learned how the run ended.",
             "title": "Completed At"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the run was due: the time its schedule fired for, from APScheduler. Null for a run started by hand.",
+            "title": "Due At"
           },
           "duration_ms": {
             "anyOf": [
@@ -501,7 +527,7 @@
             "title": "Run Id"
           },
           "started_at": {
-            "description": "When the server dispatched the run.",
+            "description": "When the server dispatched the run: when it was sent.",
             "format": "date-time",
             "title": "Started At",
             "type": "string"
@@ -536,7 +562,9 @@
           "result_summary",
           "handler_started_at",
           "handler_ended_at",
-          "reported_late"
+          "reported_late",
+          "due_at",
+          "acknowledged_at"
         ],
         "title": "ExecutionRecord",
         "type": "object"

@@ -496,6 +496,11 @@ export interface components {
          */
         ExecutionRecord: {
             /**
+             * Acknowledged At
+             * @description When the handler's acknowledgement arrived, by the server's clock. Null until then, and for a handler that answers with the result.
+             */
+            acknowledged_at: string | null;
+            /**
              * Attempt Number
              * @description Which attempt to deliver the request this is. A delivered request is not sent again.
              */
@@ -505,6 +510,11 @@ export interface components {
              * @description When the server learned how the run ended.
              */
             completed_at: string | null;
+            /**
+             * Due At
+             * @description When the run was due: the time its schedule fired for, from APScheduler. Null for a run started by hand.
+             */
+            due_at: string | null;
             /** Duration Ms */
             duration_ms: number | null;
             /** Error */
@@ -552,7 +562,7 @@ export interface components {
             /**
              * Started At
              * Format: date-time
-             * @description When the server dispatched the run.
+             * @description When the server dispatched the run: when it was sent.
              */
             started_at: string;
             /**

@@ -1,12 +1,20 @@
 """
 Job Execution Log
 
-Captures job execution history for monitoring and analytics.
-Provides in-memory circular buffer with optional database persistence.
+Captures job execution history for monitoring and analytics, in an
+in-memory circular buffer that is empty after a restart.
+
+Every change to a run's record is also written as one line of the run
+trace: the logger ``schedule_zero.run_trace`` logs ``run_trace`` followed by
+a JSON object holding the event, the run's identity and the time the record
+holds for that event. The events are ``sent``, ``acknowledged``, ``retry``,
+``finished`` and ``failed``. The trace goes wherever the server's log goes,
+so it outlives the buffer.
 """
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from collections import deque
@@ -18,6 +26,30 @@ if TYPE_CHECKING:
 
 # The longest summary of a result the log keeps beside the result itself.
 RESULT_SUMMARY_LIMIT = 200
+
+# The run trace: one line per change to a run's record.
+RUN_TRACE_LOGGER = "schedule_zero.run_trace"
+RUN_TRACE_MARKER = "run_trace"
+_trace_logger = logging.getLogger(RUN_TRACE_LOGGER)
+
+
+def _iso(value: Optional[datetime]) -> Optional[str]:
+    return value.isoformat() if value is not None else None
+
+
+def trace_run(event: str, record: "JobExecutionRecord", at: Optional[datetime], **extra: Any) -> None:
+    """Write one line of the run trace: ``run_trace {"event": ..., ...}``."""
+    line = {
+        "event": event,
+        "run_id": record.run_id,
+        "at": _iso(at),
+        "job_id": record.job_id,
+        "handler_id": record.handler_id,
+        "method_name": record.method_name,
+        "due_at": _iso(record.due_at),
+        **extra,
+    }
+    _trace_logger.info(f"{RUN_TRACE_MARKER} {json.dumps(line, default=str)}")
 
 
 def summarize_result(result: Any, limit: int = RESULT_SUMMARY_LIMIT) -> Optional[str]:
@@ -71,11 +103,22 @@ class JobExecutionRecord:
     handler_ended_at: Optional[datetime] = None
     # The report arrived after the server had stopped waiting for it.
     reported_late: bool = False
+    # When the run was due: the time its schedule fired for, from
+    # APScheduler. Empty for a run started by hand.
+    due_at: Optional[datetime] = None
+    # When the handler's acknowledgement arrived, by the server's clock.
+    # Empty for a handler that answers with the result.
+    acknowledged_at: Optional[datetime] = None
     
+    _TIMES = (
+        'started_at', 'completed_at', 'handler_started_at', 'handler_ended_at',
+        'due_at', 'acknowledged_at',
+    )
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary with ISO timestamps."""
         data = asdict(self)
-        for name in ('started_at', 'completed_at', 'handler_started_at', 'handler_ended_at'):
+        for name in self._TIMES:
             if data[name] is not None:
                 data[name] = data[name].isoformat()
         return data
@@ -110,7 +153,8 @@ class JobExecutionLog:
         attempt_number: int = 1,
         max_attempts: int = 1,
         params: Optional[Dict] = None,
-        run_id: Optional[str] = None
+        run_id: Optional[str] = None,
+        due_at: Optional[datetime] = None,
     ) -> JobExecutionRecord:
         """
         Record the start of a job execution.
@@ -123,6 +167,7 @@ class JobExecutionLog:
             max_attempts: Maximum attempts configured
             params: Job parameters (will be summarized)
             run_id: The run's identity, by which its completion is recorded
+            due_at: When the run was due, for a run its schedule fired
         
         Returns:
             JobExecutionRecord that can be updated
@@ -153,7 +198,8 @@ class JobExecutionLog:
             attempt_number=attempt_number,
             max_attempts=max_attempts,
             params_summary=params_summary,
-            run_id=run_id
+            run_id=run_id,
+            due_at=due_at,
         )
         
         with self._lock:
@@ -167,6 +213,7 @@ class JobExecutionLog:
                 self._by_run[run_id] = record
             self._record_count += 1
         
+        trace_run("sent", record, record.started_at, attempt=attempt_number)
         return record
 
     def record_attempt(self, record: JobExecutionRecord, attempt_number: int):
@@ -176,6 +223,15 @@ class JobExecutionLog:
         record.completed_at = None
         record.duration_ms = None
         record.error = None
+        if attempt_number > 1:
+            # The first attempt was traced as sent when the record began.
+            trace_run("sent", record, datetime.now(timezone.utc), attempt=attempt_number)
+
+    def record_acknowledged(self, record: JobExecutionRecord):
+        """Mark that the handler acknowledged the run: it has taken it on."""
+        with self._lock:
+            record.acknowledged_at = datetime.now(timezone.utc)
+        trace_run("acknowledged", record, record.acknowledged_at, attempt=record.attempt_number)
 
     def record_completion(self, report: CompletionReport, late: bool = False) -> bool:
         """Write how a run ended into its record.
@@ -205,7 +261,25 @@ class JobExecutionLog:
             record.handler_started_at = report.started_at
             record.handler_ended_at = report.ended_at
             record.reported_late = late
+        self._trace_end(
+            record,
+            handler_started_at=_iso(record.handler_started_at),
+            handler_ended_at=_iso(record.handler_ended_at),
+            late=late,
+        )
         return True
+
+    @staticmethod
+    def _trace_end(record: JobExecutionRecord, **extra: Any) -> None:
+        """Trace how a run ended: ``finished`` on success, otherwise ``failed``."""
+        trace_run(
+            "finished" if record.status == "success" else "failed",
+            record,
+            record.completed_at,
+            status=record.status,
+            error=record.error,
+            **extra,
+        )
 
     def record_abandoned(self, record: JobExecutionRecord, reason: str):
         """Mark a run the server has stopped waiting for.
@@ -215,6 +289,7 @@ class JobExecutionLog:
         """
         with self._lock:
             self._close(record, "abandoned", reason)
+        self._trace_end(record)
 
     @staticmethod
     def _close(record: JobExecutionRecord, status: str, error: Optional[str]):
@@ -244,6 +319,7 @@ class JobExecutionLog:
         record.status = "success"
         record.result = result
         record.result_summary = summarize_result(result)
+        self._trace_end(record)
     
     def record_error(
         self,
@@ -265,6 +341,10 @@ class JobExecutionLog:
         )
         record.status = "error" if is_final else "retry"
         record.error = error
+        if is_final:
+            self._trace_end(record)
+        else:
+            trace_run("retry", record, record.completed_at, attempt=record.attempt_number, error=error)
     
     def get_recent(self, limit: int = 100) -> List[Dict[str, Any]]:
         """

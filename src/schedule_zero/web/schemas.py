@@ -414,7 +414,7 @@ class ExecutionRecord(BaseModel):
     )
     handler_id: str
     method_name: str
-    started_at: datetime = Field(description="When the server dispatched the run.")
+    started_at: datetime = Field(description="When the server dispatched the run: when it was sent.")
     completed_at: datetime | None = Field(
         description="When the server learned how the run ended."
     )
@@ -454,6 +454,18 @@ class ExecutionRecord(BaseModel):
     )
     reported_late: bool = Field(
         description="The completion report arrived after the server had stopped waiting for it."
+    )
+    due_at: datetime | None = Field(
+        description=(
+            "When the run was due: the time its schedule fired for, from "
+            "APScheduler. Null for a run started by hand."
+        )
+    )
+    acknowledged_at: datetime | None = Field(
+        description=(
+            "When the handler's acknowledgement arrived, by the server's "
+            "clock. Null until then, and for a handler that answers with the result."
+        )
     )
 
 

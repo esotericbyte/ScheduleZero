@@ -26,6 +26,7 @@ may run.
 import asyncio
 import random
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -144,7 +145,7 @@ class JobExecutor:
             HandlerError: the handler reported that the job failed
             JobAbandoned: the job did not complete within its maximum duration
         """
-        run_id = _new_run_id()
+        run_id, due_at = _current_run()
         max_duration = self.settings.max_duration_for(handler_id, method_name)
         logger.info(
             f"Job triggered: {handler_id}.{method_name}",
@@ -165,6 +166,7 @@ class JobExecutor:
                 max_attempts=self.max_retries,
                 params=job_params,
                 run_id=run_id,
+                due_at=due_at,
             )
 
         request = {"method": method_name, "params": job_params or {}}
@@ -250,6 +252,15 @@ class JobExecutor:
                 report = CompletionReport.from_direct_reply(run_id, handler_id, reply)
                 self.runs.complete(report)
                 return report
+
+            logger.info(
+                "Run acknowledged",
+                method="_deliver_and_wait",
+                handler=handler_id,
+                run_id=run_id,
+            )
+            if record is not None:
+                self.execution_log.record_acknowledged(record)
 
             try:
                 async with asyncio.timeout(max_duration):
@@ -349,12 +360,16 @@ class JobExecutor:
             self._zmq_context = None
 
 
-def _new_run_id() -> str:
-    """The identity of the run being started.
+def _current_run() -> tuple[str, datetime | None]:
+    """The identity of the run being started, and when it was due.
 
     A scheduled run takes APScheduler's own job id, the one its
-    ``JobAcquired`` and ``JobReleased`` events carry. A run made outside a
-    scheduler job, as ``/api/run_now`` makes one, is given an id of its own.
+    ``JobAcquired`` and ``JobReleased`` events carry, and the time its
+    schedule fired for. A job added by hand, as a schedule's Run now adds
+    one, has no such time. A run made outside a scheduler job, as
+    ``/api/run_now`` makes one, is given an id of its own and no due time.
     """
     job = current_job.get(None)
-    return str(job.id) if job is not None else str(uuid4())
+    if job is None:
+        return str(uuid4()), None
+    return str(job.id), job.scheduled_fire_time
