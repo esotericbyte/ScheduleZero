@@ -21,3 +21,5 @@ export type JobListResponse = Schemas['JobListResponse'];
 export type HealthResponse = Schemas['HealthResponse'];
 export type ScheduleHealth = Schemas['ScheduleHealth'];
 export type ScheduleLastRun = Schemas['ScheduleLastRun'];
+export type ExecutionRecord = Schemas['ExecutionRecord'];
+export type ExecutionListResponse = Schemas['ExecutionListResponse'];

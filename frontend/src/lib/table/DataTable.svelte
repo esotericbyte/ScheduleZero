@@ -49,6 +49,8 @@
 		noun: [string, string];
 		/** The column the table opens sorted by, ascending. Read once. */
 		sortBy?: string;
+		/** Open sorted by `sortBy` descending instead. Read once. */
+		sortDescending?: boolean;
 		/** What an empty table says, when no search is the reason. */
 		empty?: string;
 		/** The buttons that act on one row, in a last column headed `actionsLabel`. */
@@ -63,6 +65,7 @@
 		rowId,
 		noun,
 		sortBy = undefined,
+		sortDescending = false,
 		empty = 'Nothing to show.',
 		actions = undefined,
 		actionsLabel = 'Actions'
@@ -71,7 +74,7 @@
 	const width = $derived(columns.length + (actions ? 1 : 0));
 
 	// svelte-ignore state_referenced_locally
-	let sorting = $state<SortingState>(sortBy ? [{ id: sortBy, desc: false }] : []);
+	let sorting = $state<SortingState>(sortBy ? [{ id: sortBy, desc: sortDescending }] : []);
 	let search = $state('');
 
 	const features = tableFeatures({

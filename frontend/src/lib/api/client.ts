@@ -14,6 +14,7 @@ import { FetchError, describeError, type ApiErrorPayload, type Read } from 'app-
 import { describeValidation } from './errors';
 
 import type {
+	ExecutionListResponse,
 	HandlerListResponse,
 	HealthResponse,
 	JobListResponse,
@@ -123,4 +124,9 @@ export function readJobs(fetchFn: typeof fetch = fetch): Promise<Read<JobListRes
 /** The health check, healthy or not: a 503 says what is wrong in the same shape. */
 export function readHealth(fetchFn: typeof fetch = fetch): Promise<Read<HealthResponse>> {
 	return read(() => requestJson<HealthResponse>('/health', fetchFn, {}, [503]));
+}
+
+/** The newest runs the server's execution log holds, newest first. It is in memory, and empty after a restart. */
+export function readExecutions(limit = 200, fetchFn: typeof fetch = fetch): Promise<Read<ExecutionListResponse>> {
+	return read(() => getJson<ExecutionListResponse>(`/executions?limit=${limit}`, fetchFn));
 }

@@ -14,6 +14,7 @@
 	import Activity from '@lucide/svelte/icons/activity';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import HeartPulse from '@lucide/svelte/icons/heart-pulse';
+	import History from '@lucide/svelte/icons/history';
 	import Server from '@lucide/svelte/icons/server';
 	import { ShellFrame } from 'app-shell';
 
@@ -22,6 +23,7 @@
 	const PAGES = [
 		{ href: resolve('/schedules'), label: 'Schedules', icon: CalendarClock },
 		{ href: resolve('/jobs'), label: 'Jobs', icon: Activity },
+		{ href: resolve('/runs'), label: 'Runs', icon: History },
 		{ href: resolve('/handlers'), label: 'Handlers', icon: Server },
 		{ href: resolve('/health'), label: 'Health', icon: HeartPulse }
 	];
