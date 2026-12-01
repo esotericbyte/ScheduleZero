@@ -19,8 +19,8 @@ ScheduleZero now supports running multiple simultaneous deployments with complet
 - Registry: `deployments/clock/handler_registry.yaml`
 
 ### 3. **production** (Production Ready)
-- Web: `http://0.0.0.0:8888` (all interfaces)
-- ZMQ: `tcp://0.0.0.0:4242`
+- Web: `http://127.0.0.1:8888`
+- ZMQ: `tcp://127.0.0.1:4242`
 - Database: `deployments/production/schedulezero_jobs.db`
 - Logs: `deployments/production/logs/server.log`
 - Registry: `deployments/production/handler_registry.yaml`
@@ -34,23 +34,28 @@ ScheduleZero now supports running multiple simultaneous deployments with complet
 
 ## Starting Deployments
 
-### Using Governor (Recommended)
+### Using the Governor
 
-The governor process supervises both the server and handlers, automatically restarting them on crashes:
+The governor is the `schedulezero` command (`src/schedule_zero/cli_governor.py`). Run it from the repository root: it keeps its logs and PID files under `deployments/<name>/` relative to the current directory. Always pass `--deployment`; without it every action except `openapi-export` currently fails with `UnboundLocalError`.
+
+The governor does not pass the deployment name to the processes it starts. The server reads its profile from `SCHEDULEZERO_DEPLOYMENT`, so set that variable to the same name, or the server runs the `default` profile whatever `--deployment` says.
 
 ```powershell
-# Start a deployment with its handlers
-uv run python governor.py start clock
+# Start a deployment and supervise it in the foreground
+$env:SCHEDULEZERO_DEPLOYMENT='clock'
+uv run schedulezero start --deployment clock
 
-# Check status
-uv run python governor.py status clock
-
-# Stop everything
-uv run python governor.py stop clock
-
-# Restart everything
-uv run python governor.py restart clock
+# Check status (from another terminal)
+uv run schedulezero status --deployment clock
 ```
+
+`start` with no process name starts every unit, the server first, then stays in the foreground and checks the units every 10 seconds, restarting any that has died. It has no restart limit and no backoff. This foreground run is the only supervision there is: `start <unit>`, `start-server`, `start-handlers`, `ensure` and `restart` start what is missing and exit, leaving the units running unsupervised.
+
+The units are fixed in the code. Every deployment has a `server` unit; the `clock` deployment also has a `handler-dingdong` unit that runs `tests/ding_dong_handler.py` in deployment mode. No other handler can be added through the governor.
+
+To stop a supervised run, stop the governor process itself: press Ctrl+C in its terminal, or send it SIGTERM. It stops the handlers, then the server, removes its PID files and exits. `uv run schedulezero stop --deployment <name>` run from another terminal does not stop anything at present: it removes the PID files and prints `✅ Stopped`, but the units and the supervising governor keep running. The same is true of `stop <unit>`.
+
+`status` from another terminal reads the PID files, so it shows `(file)` PIDs and an uptime of 0s. It also replaces `governor.pid` with its own PID and removes the file when it exits.
 
 ### Manual Start (Development Only)
 
@@ -74,11 +79,15 @@ uv run python tests/ding_dong_handler.py
 
 ```powershell
 # Terminal 1 - Start clock deployment
-uv run python governor.py start clock
+$env:SCHEDULEZERO_DEPLOYMENT='clock'
+uv run schedulezero start --deployment clock
 
-# Terminal 2 - Start default deployment  
-uv run python governor.py start default
+# Terminal 2 - Start default deployment
+$env:SCHEDULEZERO_DEPLOYMENT='default'
+uv run schedulezero start --deployment default
 ```
+
+Without `SCHEDULEZERO_DEPLOYMENT` both servers take the default ports, 8888 and 4242, and the second one fails to start.
 
 Now you have:
 - Default server on port 8888
@@ -87,7 +96,7 @@ Now you have:
 
 ## Handler Management
 
-Handlers are automatically started and managed by the governor based on the `handler_registry.yaml` file for each deployment.
+The governor does not read `handler_registry.yaml`; that file is the server's record of the handlers that have registered with it. The only handler the governor starts is the ding-dong handler in the `clock` deployment. Other handlers are started by hand and register with the server themselves.
 
 ### Scheduling Jobs
 
@@ -156,8 +165,11 @@ Each deployment writes structured logs with full context (file:line:function):
 # View clock server logs
 cat deployments/clock/logs/server/server.log
 
-# View handler logs
-cat deployments/clock/logs/handlers/ding-dong/handler.log
+# View the governor's own log
+cat deployments/clock/logs/governor.log
+
+# View the output the governor captured from the ding-dong handler
+cat deployments/clock/logs/handlers/ding-dong-handler/process.log
 
 # Tail logs in real-time
 Get-Content deployments/clock/logs/server/server.log -Wait
@@ -190,7 +202,8 @@ sqlite3 deployments/production/schedulezero_jobs.db "SELECT * FROM schedules"
 
 1. **Start clock deployment (server + handlers supervised):**
 ```powershell
-uv run python governor.py start clock
+$env:SCHEDULEZERO_DEPLOYMENT='clock'
+uv run schedulezero start --deployment clock
 ```
 
 2. **Schedule 2 days of chimes:**
@@ -202,7 +215,7 @@ uv run python tests/schedule_ding_dongs.py
 3. **Check status anytime:**
 ```powershell
 # Check processes
-uv run python governor.py status clock
+uv run schedulezero status --deployment clock
 
 # Check scheduled jobs
 $env:DING_DONG_DEPLOY='true'
@@ -214,38 +227,39 @@ uv run python tests/check_ding_dongs.py
 
 4. **Monitor logs:**
 ```powershell
-Get-Content deployments/clock/logs/handlers/ding-dong/handler.log -Wait
+Get-Content deployments/clock/logs/handlers/ding-dong-handler/process.log -Wait
 ```
 
 5. **Meanwhile, you can start other deployments too!**
 ```powershell
-uv run python governor.py start default
+$env:SCHEDULEZERO_DEPLOYMENT='default'
+uv run schedulezero start --deployment default
 ```
 
 ## Troubleshooting
 
 ### Check Process Status
 ```powershell
-uv run python governor.py status clock
+uv run schedulezero status --deployment clock
 ```
 
 ### View Process IDs
 ```powershell
+cat deployments/clock/pids/governor.pid
 cat deployments/clock/pids/server.pid
-cat deployments/clock/pids/ding-dong.pid
+cat deployments/clock/pids/handler-dingdong.pid
 ```
 
+Each unit's PID file holds the PID of the `uv run` wrapper, not of the Python process it runs.
+
 ### Manual Cleanup (if governor fails)
-```powershell
-# Stop all processes
-uv run python governor.py stop clock
 
-# If that fails, check PIDs and stop manually
-$serverPid = Get-Content deployments/clock/pids/server.pid
-Stop-Process -Id $serverPid
+Stop the governor process first (Ctrl+C in its terminal, or SIGTERM to it), because `schedulezero stop` from another terminal does not stop it. When the governor stops a unit it sends SIGTERM, waits 15 seconds and then kills the `uv run` wrapper. A unit that outlives that wait keeps running after its wrapper is killed and has to be found by its command line; this has been seen with the ding-dong handler when it could not reach its server.
 
-$handlerPid = Get-Content deployments/clock/pids/ding-dong.pid
-Stop-Process -Id $handlerPid
+```bash
+# Find leftover ScheduleZero processes (Linux), then stop each by its PID
+pgrep -af 'schedule_zero.server|ding_dong_handler'
+kill <pid>
 ```
 
 ### Check Port Availability
@@ -256,18 +270,15 @@ netstat -an | Select-String "8889|4243"
 
 ### ZMQ Socket Issues
 If you see "Operation cannot be accomplished in current state" errors:
-1. Stop the deployment: `uv run python governor.py stop clock`
+1. Stop the deployment: Ctrl+C (or SIGTERM) to the governor process
 2. Wait 5 seconds for sockets to close
-3. Restart: `uv run python governor.py start clock`
+3. Restart: `uv run schedulezero start --deployment clock`, with `SCHEDULEZERO_DEPLOYMENT` set to `clock`
 
 ## Summary
 
-✅ Governor supervises both server and handlers  
-✅ Automatic crash recovery and restart  
-✅ Multiple deployments run simultaneously  
+✅ The governor's foreground `start` run restarts a dead server or ding-dong handler within about 10 seconds  
+✅ Multiple deployments run simultaneously when `SCHEDULEZERO_DEPLOYMENT` is set for each  
 ✅ Each has separate ports, databases, logs  
-✅ No conflicts or cross-contamination  
 ✅ Full logging context (file:line:function)  
-✅ Clean single-command management  
 
 **Happy multi-deployment scheduling!** 🎉

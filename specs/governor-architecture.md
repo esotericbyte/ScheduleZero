@@ -3,6 +3,8 @@
 ## Overview
 The Governor system provides a standardized interface for managing ScheduleZero server and handler processes/threads. The architecture uses an Abstract Base Class (ABC) pattern to enable multiple implementation strategies.
 
+The governor that runs today is not built on these classes. The `schedulezero` command (`src/schedule_zero/cli_governor.py`, declared in `pyproject.toml`) has its own `Governor` and `ProcessManager` classes and does not import `governor_base.py` or `process_governor.py`; only tests import those two modules. How the command starts, supervises and stops units is described in `docs/deployment/guide.md`. The rest of this document describes the ABC design and `ProcessGovernor`.
+
 ## Architecture Components
 
 ### 1. GovernorBase (Abstract Base Class)
@@ -32,9 +34,9 @@ Configuration data class for handler instances.
 - `module_path` - Python module path (e.g., "tests.ding_dong_handler")
 - `class_name` - Handler class name (e.g., "DingDongHandler")
 - `port` - ZMQ REP socket port
-- `auto_restart` - Enable automatic restart on failure
-- `max_restarts` - Maximum restart attempts
-- `restart_delay` - Delay between restart attempts
+- `auto_restart` - Enable automatic restart on failure (stored; nothing reads it yet)
+- `max_restarts` - Maximum restart attempts (stored; nothing reads it yet)
+- `restart_delay` - Delay between restart attempts (stored; nothing reads it yet)
 - `**kwargs` - Additional handler-specific config
 
 ### 3. ProcessInfo
@@ -49,8 +51,8 @@ Runtime information about a managed process/thread.
 
 ## Implementations
 
-### ProcessGovernor (Production-Ready)
-Process-based implementation suitable for production deployment.
+### ProcessGovernor
+Process-based implementation. No command or service uses it; it is exercised only by `tests/test_integration.py` and `tests/test_governor_abc.py`.
 
 **Features:**
 - ✅ Separate OS processes for server and handlers
@@ -58,14 +60,14 @@ Process-based implementation suitable for production deployment.
 - ✅ OS signal handling (SIGTERM, SIGINT, SIGQUIT)
 - ✅ Graceful shutdown with timeout and force-kill fallback
 - ✅ Process output logging to separate files
-- ✅ Uses Poetry environment for subprocess execution
+- ✅ Runs each subprocess through `uv run`
 - ✅ Windows and Linux compatible
 
-**Use Cases:**
-- Production deployments
-- Systemd service integration
-- Container orchestration
-- High availability requirements
+**Current limits:**
+- It has no monitoring loop and never restarts a process on its own; `restart_handler()` restarts only when called.
+- `start()` starts the server only; loading handler configurations is a TODO in the code.
+- It starts the server with `--deployment <name>`, but the server takes no command-line arguments and reads its profile from `SCHEDULEZERO_DEPLOYMENT`, so the flag has no effect.
+- `add_handler()` runs `python -m src.schedule_zero.zmq_handler_base` with handler arguments, but that module has no command-line entry point and exits at once, so the handler process does not stay up.
 
 ### ThreadGovernor (Future)
 Thread-based implementation for lighter-weight deployments.
@@ -106,13 +108,13 @@ governor.start()
 # Add a new handler dynamically
 config = HandlerConfig(
     handler_id="ding-aling-1",
-    module_path="tests.ding_dong_handler",
-    class_name="DingAlongHandler",
+    module_path="tests.ding_aling_handler",
+    class_name="DingAlingHandler",
     port=4244,
     auto_restart=True,
     max_restarts=3
 )
-governor.add_handler(config)
+governor.add_handler(config)  # currently fails: see Current limits above
 
 # Check status
 status = governor.status()
@@ -214,6 +216,8 @@ deployments/
         └── {handler_id}.log
 ```
 
+This is the layout `ProcessGovernor` uses. The `schedulezero` command writes `deployments/{deployment}/pids/governor.pid`, `server.pid` and one PID file per unit name, and logs to `logs/governor.log`, `logs/server/server.log` and, for the clock deployment's handler, `logs/handlers/ding-dong-handler/process.log`.
+
 ## Next Steps
 
 1. ✅ **Abstract Base Class** - Completed
@@ -240,7 +244,7 @@ deployments/
 - **Type Safety**: Type hints throughout
 
 ### For Production
-- **Reliability**: Automatic restart, health monitoring
+- **Reliability**: Health checks on request (automatic restart is not implemented in `ProcessGovernor`)
 - **Performance**: Minimal overhead, efficient resource use
 - **Observability**: Comprehensive logging and metrics
 - **Maintainability**: Clean separation of concerns

@@ -6,7 +6,8 @@ The **DingAling Handler** is a lightweight, rapid-feedback handler designed for 
 
 ### 1. Start the Clock Server (if not already running)
 ```powershell
-uv run python governor.py start clock
+$env:SCHEDULEZERO_DEPLOYMENT='clock'
+uv run schedulezero start --deployment clock
 ```
 
 ### 2. Start the DingAling Handler
@@ -137,8 +138,8 @@ Perfect for rapid development where you need **fast feedback loops**! 🚀
 
 ```bash
 # Terminal 1: Start clock server
-$ uv run python governor.py start clock
-✅ Clock server starting...
+$ SCHEDULEZERO_DEPLOYMENT=clock uv run schedulezero start --deployment clock
+🚀 Starting clock deployment...
 
 # Terminal 2: Start DingAling handler  
 $ uv run python tests/ding_aling_handler.py

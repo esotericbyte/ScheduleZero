@@ -13,7 +13,7 @@ This directory contains detailed technical specifications and architecture docum
 
 ## Governor System
 
-- **[Governor Architecture](governor-architecture.md)** - Rate limiting and concurrency control
+- **[Governor Architecture](governor-architecture.md)** - Process supervision: the governor ABC and `ProcessGovernor`
 - **[Governor Decision Guide](governor-decision-guide.md)** - Choosing the right governor type
 - **[Governor Strategic Analysis](governor-strategic-analysis.md)** - Implementation strategy
 
