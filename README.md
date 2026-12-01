@@ -135,7 +135,9 @@ uv run python -m schedule_zero.server
 # API documentation at http://127.0.0.1:8888/docs
 ```
 
-**Option 2: Distributed Setup**
+**Option 2: Distributed Setup, with the ding-dong server**
+
+The handler is the ding-dong clock server from the test bed in `testbed/`. It serves its methods over ZeroMQ, acknowledges each run at once and reports it when its last sound has ended.
 
 **Terminal 1 - Start the Server:**
 ```bash
@@ -144,17 +146,22 @@ uv run python -m schedule_zero.server
 # ZMQ registration server on tcp://127.0.0.1:4242
 ```
 
-**Terminal 2 - Start a Handler:**
+**Terminal 2 - Start the ding-dong server:**
 ```bash
-uv run python -m schedule_zero.handler_example
-# Handler auto-registers and starts listening
+cd testbed
+uv run sz-testbed serve            # --silent to log the sounds without playing them
+# Registers as ding-dong-test, listening on tcp://127.0.0.1:4246
 ```
 
-**Terminal 3 - Test the System:**
+Schedule its methods (`play_hour_bongs`, `play_quarter_chime`, `get_chime_log`, `clear_log`) from the Schedules page, or through `POST /api/schedule`.
+
+**Option 3: The ding-dong clock, under the governor**
+
 ```bash
-uv run python test_schedule.py
-# Runs end-to-end tests
+uv run scripts/ding_dong_clock.py run      # --silent to log the sounds without playing them
 ```
+
+This starts the `clock` deployment with the governor (`schedulezero start --deployment clock`): the server on http://127.0.0.1:8889 with ZMQ on 4243, and the ding-dong server as `ding-dong-handler` on 4245. It then schedules the hour bongs on the hour and the quarter chimes at 15, 30 and 45 minutes past, in UTC, and keeps running until Ctrl+C. Running the clock is the test of the whole path; see [Testing](#-testing).
 
 ### Access the Web Interface and the API
 
@@ -167,7 +174,7 @@ npm run build
 ```
 
 The server serves the build from `frontend/build` (set `SCHEDULEZERO_FRONTEND_DIR` to serve another directory). Without a build it serves the API alone. Open your browser to:
-- **Web Interface**: http://localhost:8888/ (the Schedules page)
+- **Web Interface**: http://localhost:8888/ (the Schedules page; Jobs, Runs, Handlers and Health beside it)
 - **API Documentation**: http://localhost:8888/docs
 - **API Health**: http://localhost:8888/api/health
 
@@ -378,15 +385,16 @@ The same four can be set in the `dispatch` section of `config.yaml`, where a job
 
 ## 🧪 Testing
 
-```bash
-# Start server and handler in separate terminals, then:
-uv run python test_schedule.py
+The real path, from the scheduler over ZeroMQ to a remote handler, is tested by running it: start the ding-dong clock (Option 3 above) and leave it running. Each run writes a trace line to the server's log, `deployments/clock/logs/server.log`, when it is sent, acknowledged, and finished or failed, with its times and the time it was due. Read the runs so far, or follow them as they happen:
 
-# Expected output:
-# ✓ Handlers listed successfully
-# ✓ Job executed immediately
-# ✓ Job scheduled for future execution
+```bash
+uv run scripts/ding_dong_clock.py trace
+uv run scripts/ding_dong_clock.py trace --follow
 ```
+
+The interface's Runs page shows the same times for the runs the server holds in memory.
+
+The pytest suites cover the parts: `uv run pytest` at the root, and the test bed's own suite in `testbed/` (see [testbed/README.md](testbed/README.md)).
 
 ---
 
