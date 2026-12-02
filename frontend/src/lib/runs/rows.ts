@@ -3,7 +3,7 @@
  */
 
 import type { ExecutionRecord } from '$lib/api/types';
-import { formatDateTime, formatRelative } from '$lib/format';
+import { formatClockTime, formatDateTime, formatRelative } from '$lib/format';
 import type { Status } from '$lib/status/tone';
 import type { ColumnSpec } from '$lib/table/columns';
 
@@ -81,14 +81,18 @@ function timeColumn(
 		value: (row) => at(row)?.getTime() ?? null,
 		text: (row) => {
 			const value = at(row);
-			return value ? formatDateTime(value, locale) : missing(row);
+			return value ? formatClockTime(value, locale) : missing(row);
 		},
 		note,
 		nowrap: true
 	};
 }
 
-/** The columns, with the due time also told against `now`. */
+/**
+ * The columns. Due is a full date and time, also told against `now`; the
+ * times after it are times of day to the millisecond, each noting how long
+ * after the time before it came.
+ */
 export function runColumns(now: Date, locale?: string): ColumnSpec<RunRow>[] {
 	return [
 		{
@@ -104,7 +108,14 @@ export function runColumns(now: Date, locale?: string): ColumnSpec<RunRow>[] {
 		{ id: 'schedule', header: 'Schedule', value: (row) => row.schedule, text: (row) => row.schedule, kind: 'code', nowrap: true },
 		{ id: 'handler', header: 'Handler', value: (row) => row.handler, text: (row) => row.handler, nowrap: true },
 		{ id: 'method', header: 'Method', value: (row) => row.method, text: (row) => row.method, kind: 'code', nowrap: true },
-		timeColumn('due', 'Due', (row) => row.due, (row) => (row.due ? formatRelative(row.due, now, locale) : ''), () => 'Run by hand', locale),
+		{
+			id: 'due',
+			header: 'Due',
+			value: (row) => (row.due ?? row.sent).getTime(),
+			text: (row) => (row.due ? formatDateTime(row.due, locale) : 'Run by hand'),
+			note: (row) => formatRelative(row.due ?? row.sent, now, locale),
+			nowrap: true
+		},
 		timeColumn(SENT, 'Sent', (row) => row.sent, (row) => row.attempt || after(row.due, row.sent), () => '', locale),
 		timeColumn('acknowledged', 'Acknowledged', (row) => row.acknowledged, (row) => after(row.sent, row.acknowledged), () => '', locale),
 		timeColumn(

@@ -11,6 +11,21 @@ export function formatDateTime(date: Date, locale?: string, timeZone?: string): 
 	return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'long', timeZone }).format(date);
 }
 
+/**
+ * A time of day to the millisecond, in the viewer's own time zone, for
+ * times that sit beside a full date and time: "14:35:00.123".
+ */
+export function formatClockTime(date: Date, locale?: string, timeZone?: string): string {
+	return new Intl.DateTimeFormat(locale, {
+		hour: '2-digit',
+		minute: '2-digit',
+		second: '2-digit',
+		fractionalSecondDigits: 3,
+		hourCycle: 'h23',
+		timeZone
+	}).format(date);
+}
+
 const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
 	['day', 86_400_000],
 	['hour', 3_600_000],
