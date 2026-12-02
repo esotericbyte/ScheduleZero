@@ -24,9 +24,12 @@ logger = get_logger(__name__, component="ProcessGovernor")
 class ProcessManager:
     """Manages a subprocess with logging, PID tracking, and health monitoring."""
     
-    def __init__(self, name: str, command: list[str], log_file: Path, pid_dir: Path):
+    def __init__(self, name: str, command: list[str], log_file: Path, pid_dir: Path,
+                 env: Optional[dict[str, str]] = None):
         self.name = name
         self.command = command
+        # Set in the process's environment on top of the governor's own.
+        self.env = env or {}
         self.log_file = log_file
         self.pid_file = pid_dir / f"{name}.pid"
         self.process = None
@@ -61,7 +64,7 @@ class ProcessManager:
                 stdout=self.log_handle,
                 stderr=subprocess.STDOUT,
                 cwd=Path.cwd(),
-                env=None,  # Inherit environment
+                env={**os.environ, **self.env},
                 # On Windows, create new process group for better signal handling
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
             )
@@ -237,17 +240,15 @@ class ProcessGovernor(GovernorBase):
     
     def _start_server(self) -> bool:
         """Start the ScheduleZero server process."""
-        command = [
-            "uv", "run", "python", "-m",
-            "src.schedule_zero.server",
-            "--deployment", self.deployment
-        ]
+        # The server takes no arguments; it reads its deployment from here.
+        command = ["uv", "run", "python", "-m", "schedule_zero.server"]
         
         self.server_manager = ProcessManager(
             name="server",
             command=command,
             log_file=self.log_dir / "server.log",
-            pid_dir=self.pid_dir
+            pid_dir=self.pid_dir,
+            env={"SCHEDULEZERO_DEPLOYMENT": self.deployment},
         )
         
         return self.server_manager.start()

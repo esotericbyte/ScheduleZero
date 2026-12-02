@@ -66,7 +66,7 @@ Process-based implementation. No command or service uses it; it is exercised onl
 **Current limits:**
 - It has no monitoring loop and never restarts a process on its own; `restart_handler()` restarts only when called.
 - `start()` starts the server only; loading handler configurations is a TODO in the code.
-- It starts the server with `--deployment <name>`, but the server takes no command-line arguments and reads its profile from `SCHEDULEZERO_DEPLOYMENT`, so the flag has no effect.
+- It starts the server with `SCHEDULEZERO_DEPLOYMENT` set to its deployment, and captures the server's output in `logs/server.log`, the file the server's own logger also writes for the `production`, `clock` and `test` profiles, so those lines appear twice.
 - `add_handler()` runs `python -m src.schedule_zero.zmq_handler_base` with handler arguments, but that module has no command-line entry point and exits at once, so the handler process does not stay up.
 
 ### ThreadGovernor (Future)

@@ -36,26 +36,26 @@ ScheduleZero now supports running multiple simultaneous deployments with complet
 
 ### Using the Governor
 
-The governor is the `schedulezero` command (`src/schedule_zero/cli_governor.py`). Run it from the repository root: it keeps its logs and PID files under `deployments/<name>/` relative to the current directory. Always pass `--deployment`; without it every action except `openapi-export` currently fails with `UnboundLocalError`.
+The governor is the `schedulezero` command (`src/schedule_zero/cli_governor.py`). Run it from the repository root: it keeps its logs and PID files under `deployments/<name>/` relative to the current directory. The deployment is `--deployment <name>`, or else the `SCHEDULEZERO_DEPLOYMENT` environment variable, or else `default`. The governor sets `SCHEDULEZERO_DEPLOYMENT` to that name in the environment of every unit it starts, so the server runs the profile the governor was given.
 
-The governor does not pass the deployment name to the processes it starts. The server reads its profile from `SCHEDULEZERO_DEPLOYMENT`, so set that variable to the same name, or the server runs the `default` profile whatever `--deployment` says.
-
-```powershell
+```bash
 # Start a deployment and supervise it in the foreground
-$env:SCHEDULEZERO_DEPLOYMENT='clock'
 uv run schedulezero start --deployment clock
 
-# Check status (from another terminal)
+# From another terminal: status, and stop
 uv run schedulezero status --deployment clock
+uv run schedulezero stop --deployment clock
 ```
 
-`start` with no process name starts every unit, the server first, then stays in the foreground and checks the units every 10 seconds, restarting any that has died. It has no restart limit and no backoff. This foreground run is the only supervision there is: `start <unit>`, `start-server`, `start-handlers`, `ensure` and `restart` start what is missing and exit, leaving the units running unsupervised.
+`start` with no process name starts every unit, the server first, then stays in the foreground and checks the units every 10 seconds, starting again any that has died and logging how it exited (`<unit> exited with code <n> after <s> s`). It has no restart limit and no backoff. A unit counts as started if it is still running 0.5 seconds after it was started; there is no readiness check. Only one supervising `start` runs per deployment: a second one is refused while the first is alive. This foreground run is the only supervision there is: `start <unit>`, `start-server`, `start-handlers`, `ensure` and `restart` start what is missing and exit, leaving the units they start running unsupervised unless a supervising `start` is already running. `ensure` says which units it started, or that all were already running.
 
-The units are fixed in the code. Every deployment has a `server` unit; the `clock` deployment also has a `handler-dingdong` unit that runs `tests/ding_dong_handler.py` in deployment mode. No other handler can be added through the governor.
+The units are fixed in the code. Every deployment has a `server` unit; the `clock` deployment also has a `handler-dingdong` unit that runs the test bed's ding-dong server in its deploy mode (`uv run --project testbed sz-testbed serve --deploy`), which registers as `ding-dong-handler` on 4245. No other handler can be added through the governor.
 
-To stop a supervised run, stop the governor process itself: press Ctrl+C in its terminal, or send it SIGTERM. It stops the handlers, then the server, removes its PID files and exits. `uv run schedulezero stop --deployment <name>` run from another terminal does not stop anything at present: it removes the PID files and prints `✅ Stopped`, but the units and the supervising governor keep running. The same is true of `stop <unit>`.
+Each unit runs in a process group of its own. Its PID file holds the group's ID, which is the PID of the command the governor started (the `uv run` process), and the unit counts as running while any process in that group is alive. Stopping a unit sends SIGTERM to that command (`uv run` passes it on), waits up to 15 seconds for the whole group to exit, then kills the group and waits 5 seconds more. So a process that outlives its `uv run` wrapper is still found and stopped.
 
-`status` from another terminal reads the PID files, so it shows `(file)` PIDs and an uptime of 0s. It also replaces `governor.pid` with its own PID and removes the file when it exits.
+To stop a supervised run, press Ctrl+C in its terminal, send the governor SIGTERM, or run `uv run schedulezero stop --deployment <name>` from another terminal. That command sends SIGTERM to the governor named in `governor.pid` and waits for it to exit; the governor stops the handlers, then the server, removes its PID files and exits. `stop` then stops any unit still recorded in a PID file, such as one started by `ensure` with no governor running. `stop <unit>` stops that one unit; while a governor supervises the deployment it starts the unit again at its next check, and the command says so.
+
+`status` from another terminal reads the PID files, so it shows `(file)` PIDs, with the uptime taken from when the PID file was written. It names the supervising governor's PID, or says no governor is running. Only the supervising `start` writes or removes `governor.pid`.
 
 ### Manual Start (Development Only)
 
@@ -79,15 +79,11 @@ uv run python tests/ding_dong_handler.py
 
 ```powershell
 # Terminal 1 - Start clock deployment
-$env:SCHEDULEZERO_DEPLOYMENT='clock'
 uv run schedulezero start --deployment clock
 
 # Terminal 2 - Start default deployment
-$env:SCHEDULEZERO_DEPLOYMENT='default'
 uv run schedulezero start --deployment default
 ```
-
-Without `SCHEDULEZERO_DEPLOYMENT` both servers take the default ports, 8888 and 4242, and the second one fails to start.
 
 Now you have:
 - Default server on port 8888
@@ -202,7 +198,6 @@ sqlite3 deployments/production/schedulezero_jobs.db "SELECT * FROM schedules"
 
 1. **Start clock deployment (server + handlers supervised):**
 ```powershell
-$env:SCHEDULEZERO_DEPLOYMENT='clock'
 uv run schedulezero start --deployment clock
 ```
 
@@ -232,7 +227,6 @@ Get-Content deployments/clock/logs/handlers/ding-dong-handler/process.log -Wait
 
 5. **Meanwhile, you can start other deployments too!**
 ```powershell
-$env:SCHEDULEZERO_DEPLOYMENT='default'
 uv run schedulezero start --deployment default
 ```
 
@@ -250,15 +244,15 @@ cat deployments/clock/pids/server.pid
 cat deployments/clock/pids/handler-dingdong.pid
 ```
 
-Each unit's PID file holds the PID of the `uv run` wrapper, not of the Python process it runs.
+Each unit's PID file holds the ID of the unit's process group, which is the PID of the `uv run` command the governor started; the Python process it runs is in the same group.
 
 ### Manual Cleanup (if governor fails)
 
-Stop the governor process first (Ctrl+C in its terminal, or SIGTERM to it), because `schedulezero stop` from another terminal does not stop it. When the governor stops a unit it sends SIGTERM, waits 15 seconds and then kills the `uv run` wrapper. A unit that outlives that wait keeps running after its wrapper is killed and has to be found by its command line; this has been seen with the ding-dong handler when it could not reach its server.
+`uv run schedulezero stop --deployment clock` stops the governor and every unit recorded in a PID file. If the PID files are gone, list a unit's processes by the group ID it had and stop them by PID:
 
 ```bash
-# Find leftover ScheduleZero processes (Linux), then stop each by its PID
-pgrep -af 'schedule_zero.server|ding_dong_handler'
+# The processes of one unit's group (Linux), then stop each by its PID
+ps -eo pid,pgid,args | awk '$2 == <group id>'
 kill <pid>
 ```
 
@@ -270,14 +264,14 @@ netstat -an | Select-String "8889|4243"
 
 ### ZMQ Socket Issues
 If you see "Operation cannot be accomplished in current state" errors:
-1. Stop the deployment: Ctrl+C (or SIGTERM) to the governor process
+1. Stop the deployment: `uv run schedulezero stop --deployment clock`, or Ctrl+C in the governor's terminal
 2. Wait 5 seconds for sockets to close
-3. Restart: `uv run schedulezero start --deployment clock`, with `SCHEDULEZERO_DEPLOYMENT` set to `clock`
+3. Restart: `uv run schedulezero start --deployment clock`
 
 ## Summary
 
 ✅ The governor's foreground `start` run restarts a dead server or ding-dong handler within about 10 seconds  
-✅ Multiple deployments run simultaneously when `SCHEDULEZERO_DEPLOYMENT` is set for each  
+✅ Multiple deployments run simultaneously, each on its own profile's ports  
 ✅ Each has separate ports, databases, logs  
 ✅ Full logging context (file:line:function)  
 

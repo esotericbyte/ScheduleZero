@@ -20,6 +20,9 @@ bongs on the hour and a quarter chime at 15, 30 and 45 minutes past, in UTC,
 as the old clock struck. Adding them again replaces them, so a restart
 leaves four. Ctrl+C, or SIGTERM to this script, reaches the governor, which
 stops both units; ``run`` then exits with the governor's exit code.
+``uv run schedulezero stop --deployment clock`` from another shell does the
+same through the governor, and ``uv run schedulezero status --deployment
+clock`` shows the units and the governor's PID.
 
 The trace is the server's log, ``deployments/clock/logs/server.log``. Every
 line the logger ``schedule_zero.run_trace`` writes is ``run_trace`` followed
@@ -124,9 +127,6 @@ def run(
     deployment = get_deployment_config(DEPLOYMENT)
     environment = {
         **os.environ,
-        # The governor does not tell its units which deployment they belong
-        # to, and the server reads it from here.
-        "SCHEDULEZERO_DEPLOYMENT": DEPLOYMENT,
         # The ding-dong server reads this; the governor's command names no mode.
         "SCHEDULEZERO_DING_DONG_AUDIO": "true" if audio else "false",
         # The server reads its handler registry from this variable only;
