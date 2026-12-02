@@ -29,7 +29,9 @@ def test_sounds_lists_each_file_with_its_licence() -> None:
         assert name in result.output
     for name in ("bird_blackbird.ogg", "whale_song_1.ogg", "bells_sleigh.ogg", "bell_church.ogg"):
         assert name in result.output
-    assert result.output.count("CC0 1.0") == 8
+    assert "handbell_Cs6.ogg" in result.output
+    assert result.output.count("CC0 1.0") == 9
+    assert result.output.count("CC BY 4.0") == 16
     assert result.output.count("CC BY 3.0") == 1
     assert result.output.count("CC BY 2.5") == 2
 
@@ -149,6 +151,7 @@ def test_soundscape_list_and_check() -> None:
     assert listed.exit_code == 0, listed.output
     assert "default: Westminster quarters and a single repeated gong on the hour." in listed.output
     assert f"{EXAMPLE}: Example." in listed.output
+    assert "example_handbells: Example." in listed.output
 
     checked = runner.invoke(app, ["soundscape", "check", EXAMPLE])
     assert checked.exit_code == 0, checked.output

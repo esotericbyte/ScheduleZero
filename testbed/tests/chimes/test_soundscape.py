@@ -34,6 +34,7 @@ from schedule_zero_testbed.soundscape import (
 )
 
 EXAMPLE = "example_birds_whales_bells"
+HANDBELLS = "example_handbells"
 BLACKBIRD = SOUND_DIR / "bird_blackbird.ogg"
 WHALE = SOUND_DIR / "whale_song_1.ogg"
 CUCKOO = SOUND_DIR / "bird_cuckoo.ogg"
@@ -585,11 +586,12 @@ def names_at(scape: Soundscape, text: str) -> tuple[str, ...]:
     return tuple(name for name in chime.names if name != "hour_bong")
 
 
-def test_the_packaged_soundscapes_are_the_default_and_one_marked_example() -> None:
-    assert set(packaged_soundscapes()) == {"default", EXAMPLE}
-    text = packaged_soundscapes()[EXAMPLE].read_text(encoding="utf-8")
-    assert text.startswith("# An EXAMPLE soundscape, not the default.")
-    assert load_soundscape(packaged_soundscapes()[EXAMPLE]).description.startswith("Example.")
+def test_the_packaged_soundscapes_are_the_default_and_two_marked_examples() -> None:
+    assert set(packaged_soundscapes()) == {"default", EXAMPLE, HANDBELLS}
+    for name in (EXAMPLE, HANDBELLS):
+        text = packaged_soundscapes()[name].read_text(encoding="utf-8")
+        assert text.startswith("# An EXAMPLE soundscape, not the default.")
+        assert load_soundscape(packaged_soundscapes()[name]).description.startswith("Example.")
 
 
 def test_the_example_uses_every_soundscape_recording_and_each_has_its_row(example: Soundscape) -> None:
@@ -708,3 +710,45 @@ def test_a_whole_year_of_the_example_raises_no_rule_error_and_plays_everything(e
     assert played["quarter_1"] == played["quarter_3"] == 8760
     assert played["quarter_2"] + played["cuckoo"] == 8760
     assert played["cuckoo"] == 91 * 10
+
+
+# 9 The packaged hand bells
+
+
+@pytest.fixture(scope="module")
+def handbells() -> Soundscape:
+    return load_soundscape(find_soundscape(HANDBELLS))
+
+
+def test_the_handbells_name_every_handbell_recording_and_keep_the_clock(handbells: Soundscape) -> None:
+    rows = {row.file: row for row in read_attribution()}
+    extra = {name: sound for name, sound in handbells.sounds.items() if name not in default_soundscape().sounds}
+
+    assert {sound.path.name for sound in extra.values()} == {row for row in rows if row.startswith("handbell_")}
+    assert all(f"{name}.ogg" == sound.path.name for name, sound in extra.items())
+    for sound in extra.values():
+        assert sound.path.parent == SOUND_DIR
+        assert sound.licence == rows[sound.path.name].licence
+    assert handbells.slots == default_soundscape().slots
+    assert names_at(handbells, "2026-12-02 10:15") == ("quarter_1",)
+
+
+def test_the_bell_of_the_hour_follows_the_last_strike(handbells: Soundscape) -> None:
+    chime = handbells.chime(ChimeMoment.for_hour(at("2026-12-02 03:00")))
+    assert chime.names == ("hour_bong",) * 3 + ("handbell_Ds6",)
+    assert names_at(handbells, "2026-12-02 13:00") == ("handbell_Cs6",)
+    assert names_at(handbells, "2026-12-02 11:00") == ("handbell_B6",)
+    assert names_at(handbells, "2026-12-02 12:00") == ("handbell_C7",)
+    assert names_at(handbells, "2026-12-02 00:00") == ("handbell_C7",)
+
+
+def test_a_day_of_the_handbells_raises_no_rule_error(handbells: Soundscape) -> None:
+    played: Counter[str] = Counter()
+    for event in build_chime_plan(datetime(2026, 12, 2, tzinfo=UTC), hours=24):
+        chime = handbells.chime(ChimeMoment.for_event(event))
+        assert chime.rule_error is None, (event.at, chime.rule_error)
+        played.update(name for name in chime.names if name.startswith("handbell_"))
+
+    assert played["handbell_C7"] == 2
+    assert sum(played.values()) == 24
+    assert set(played) == {f"handbell_{note}" for note in ("Cs6", "D6", "Ds6", "E6", "F6", "Fs6", "G6", "Gs6", "A6", "As6", "B6", "C7")}

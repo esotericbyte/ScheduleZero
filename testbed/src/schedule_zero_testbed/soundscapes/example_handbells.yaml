@@ -1,0 +1,71 @@
+# An EXAMPLE soundscape, not the default.  Try it without a sound being played:
+#
+#     sz-testbed soundscape plan --soundscape example_handbells --date 2026-12-02 --hours 24
+#
+# The hand bells, all seventeen, as one set: the thirteen notes of a chromatic
+# octave of hand bells, C6 to C7, the kind a glee club rings by hand with one
+# bell to a note, and four more hand bell recordings.  Sources, credits and the
+# measured pitch of each bell are in sounds/ATTRIBUTION.md, section 4.
+#
+# It is laid over the default soundscape, so the Westminster quarters and the
+# hour gong stay as they are.  One rule rings one bell after each hour strike;
+# the other sounds are named here so that a rule or a settings file laid over
+# this one can use them, and nothing plays them yet.
+
+soundscape: example-handbells
+description: >-
+  Example. The seventeen hand bell sounds as one set; after each hour strike,
+  the bell whose note is the hour.
+
+sounds:
+  # The thirteen notes, by sounding pitch; "s" is a sharp.
+  handbell_C6:
+    file: handbell_C6.ogg
+  handbell_Cs6:
+    file: handbell_Cs6.ogg
+  handbell_D6:
+    file: handbell_D6.ogg
+  handbell_Ds6:
+    file: handbell_Ds6.ogg
+  handbell_E6:
+    file: handbell_E6.ogg
+  handbell_F6:
+    file: handbell_F6.ogg
+  handbell_Fs6:
+    file: handbell_Fs6.ogg
+  handbell_G6:
+    file: handbell_G6.ogg
+  handbell_Gs6:
+    file: handbell_Gs6.ogg
+  handbell_A6:
+    file: handbell_A6.ogg
+  handbell_As6:
+    file: handbell_As6.ogg
+  handbell_B6:
+    file: handbell_B6.ogg
+  handbell_C7:
+    file: handbell_C7.ogg
+  # Four more from the same set of recordings.
+  handbell_chromatic_run:
+    file: handbell_chromatic_run.ogg
+  handbell_cluster:
+    file: handbell_cluster.ogg
+  handbell_cluster_reverse:
+    file: handbell_cluster_reverse.ogg
+  handbell_multi_tongue:
+    file: handbell_multi_tongue.ogg
+
+rules:
+  - name: bell-of-the-hour
+    # After the last strike of each hour, one bell: the hour counted in
+    # semitones up from C6, so one o'clock is C sharp and eleven is B, and
+    # noon and midnight are the octave, C7.
+    lua: |
+      function(t)
+        if t.event ~= "hour" then return end
+        local bells = {"handbell_Cs6", "handbell_D6", "handbell_Ds6", "handbell_E6",
+                       "handbell_F6", "handbell_Fs6", "handbell_G6", "handbell_Gs6",
+                       "handbell_A6", "handbell_As6", "handbell_B6", "handbell_C7"}
+        local twelve_hour = (t.hour - 1) % 12 + 1
+        return {after = bells[twelve_hour]}
+      end

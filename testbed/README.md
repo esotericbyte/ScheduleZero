@@ -15,7 +15,7 @@ A separate uv project for testing the scheduler ScheduleZero is built on, APSche
 
 ## 1 Why it is a separate project
 
-The test bed needs things the scheduler must not ship: pytest, Typer, a YAML reader, a Lua runtime and nearly two megabytes of sound recordings. It also needs to move independently. The point of a test bed is to run the same checks against another APScheduler release, upstream's main branch or a fork, and that means changing one dependency and re-locking without touching the lock the scheduler is deployed from.
+The test bed needs things the scheduler must not ship: pytest, Typer, a YAML reader, a Lua runtime and about three and a half megabytes of sound recordings. It also needs to move independently. The point of a test bed is to run the same checks against another APScheduler release, upstream's main branch or a fork, and that means changing one dependency and re-locking without touching the lock the scheduler is deployed from.
 
 So it is its own installable, `schedule-zero-testbed`, importing as `schedule_zero_testbed`, in `testbed/` at the repository root. It is not a member of a uv workspace, because a workspace shares one lock file, and a different APScheduler here would then move the lock the scheduler is deployed from. The link to the scheduler is a path source on the parent directory, held in a dependency group named `schedulezero`. The group is installed by default; leave it out and the environment holds APScheduler and the test bed and nothing of ScheduleZero.
 
@@ -181,6 +181,8 @@ Rules run inside Python through lupa, in PUC Lua 5.4, as untrusted code. `lua_ru
 
 `soundscapes/example_birds_whales_bells.yaml` is an example, not the default. It keeps the clock and adds a blackbird around a dawn that moves through the year, a cuckoo on spring half hours, a nightingale on May and June evenings, humpback whales after the night hours, sleigh bells in December and a church bell on Sundays, Christmas Day and Easter Sunday, the last worked out in Lua in a file beside it.
 
+`soundscapes/example_handbells.yaml` is a second example. It names the seventeen hand bell recordings as one set, the thirteen notes of a chromatic octave and four more, and keeps the clock; its one rule rings, after each hour strike, the bell whose note is the hour counted in semitones up from C6.
+
 ## 6 The command line
 
 ```
@@ -211,7 +213,7 @@ Audio goes through a command-line player found on the machine: `paplay`, `pw-pla
 
 ## 7 Sounds
 
-`src/schedule_zero_testbed/sounds/` holds eleven recordings. The four the clock plays by default are of a 1920s Gustav Becker wall clock chiming the Westminster quarters, published on Freesound under CC0 1.0. The other seven are for soundscapes and come from Wikimedia Commons: a blackbird, a cuckoo, a nightingale, two phrases of humpback whale song, sleigh bells and a church bell, under CC0 1.0, CC BY 3.0 and CC BY 2.5.
+`src/schedule_zero_testbed/sounds/` holds twenty-eight recordings. The four the clock plays by default are of a 1920s Gustav Becker wall clock chiming the Westminster quarters, published on Freesound under CC0 1.0. Seven more are for soundscapes and come from Wikimedia Commons: a blackbird, a cuckoo, a nightingale, two phrases of humpback whale song, sleigh bells and a church bell, under CC0 1.0, CC BY 3.0 and CC BY 2.5. The last seventeen are hand bells from Freesound, `handbell_*.ogg`: one chromatic octave of single bells named by sounding pitch, `handbell_C6.ogg` to `handbell_C7.ogg`, an ascending run, a cluster and a reversed cluster of the same bells, under CC BY 4.0, and a many-tongued hand bell under CC0 1.0.
 
 `ATTRIBUTION.md` in that directory gives the source URL, author, licence, edit and checksum of each file, and `tests/chimes/test_sounds.py` fails if a file and its row disagree.
 

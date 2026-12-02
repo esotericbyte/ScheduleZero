@@ -31,12 +31,21 @@ SOUNDSCAPE_SOUNDS = {
     "whale_song_2.ogg",
 }
 
+# The hand bells: one chromatic octave by sounding pitch, C6 to C7, and four more.
+HANDBELL_NOTES = ("C6", "Cs6", "D6", "Ds6", "E6", "F6", "Fs6", "G6", "Gs6", "A6", "As6", "B6", "C7")
+HANDBELL_SOUNDS = {f"handbell_{note}.ogg" for note in HANDBELL_NOTES} | {
+    "handbell_chromatic_run.ogg",
+    "handbell_cluster.ogg",
+    "handbell_cluster_reverse.ogg",
+    "handbell_multi_tongue.ogg",
+}
+
 
 def test_sound_directory_holds_only_the_sounds_and_their_attribution() -> None:
     names = {path.name for path in SOUND_DIR.iterdir()}
     clock_sounds = {"hour_bong.ogg", "quarter_1.ogg", "quarter_2.ogg", "quarter_3.ogg"}
-    assert names == {"ATTRIBUTION.md"} | clock_sounds | SOUNDSCAPE_SOUNDS
-    assert {path.name for path in sound_files()} == clock_sounds | SOUNDSCAPE_SOUNDS
+    assert names == {"ATTRIBUTION.md"} | clock_sounds | SOUNDSCAPE_SOUNDS | HANDBELL_SOUNDS
+    assert {path.name for path in sound_files()} == clock_sounds | SOUNDSCAPE_SOUNDS | HANDBELL_SOUNDS
     assert {HOUR_BONG.name, *(path.name for path in QUARTER_CHIMES.values())} == clock_sounds
 
 
@@ -82,6 +91,14 @@ def test_durations_fit_their_use() -> None:
 def test_soundscape_sounds_are_short() -> None:
     for name in sorted(SOUNDSCAPE_SOUNDS):
         assert 5 <= ogg_info(SOUND_DIR / name).duration_s <= 15, name
+
+
+def test_handbells_are_short_and_say_they_are_freesound_previews() -> None:
+    rows = {row.file: row for row in read_attribution()}
+    for name in sorted(HANDBELL_SOUNDS):
+        assert 3 <= ogg_info(SOUND_DIR / name).duration_s <= 16, name
+        assert rows[name].source_url.startswith("https://freesound.org/people/"), name
+        assert "Freesound's Ogg preview" in rows[name].edit, name
 
 
 def test_only_cc0_and_cc_by_are_allowed() -> None:
